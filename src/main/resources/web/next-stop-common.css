@@ -1,0 +1,4 @@
+.next-stop-logo { background: url("next-stop-logo.svg") left center / contain no-repeat; display: block; height: 28px; width: 166px; }
+[data-color-mode="dark"] .next-stop-logo { background-image: url("next-stop-logo-dark.svg"); }
+.next-stop-header { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.next-stop-version { font-size: 12px; opacity: .75; }
