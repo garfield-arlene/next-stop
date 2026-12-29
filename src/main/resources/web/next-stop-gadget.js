@@ -18,7 +18,7 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
 
     Gadget.prototype.show = function (root, nodes) {
         common.clear(root);
-        root.appendChild(el('div', { 'class': 'next-stop-gadget' }, nodes));
+        root.appendChild(el('div', { 'class': 'next-stop-gadget' }, [common.logo()].concat(nodes)));
         this.API.hideLoadingBar();
         this.API.resize();
     };

@@ -1,0 +1,2 @@
+.next-stop-logo { background: url("next-stop-logo.svg") left center / contain no-repeat; display: block; height: 28px; width: 166px; }
+[data-color-mode="dark"] .next-stop-logo { background-image: url("next-stop-logo-dark.svg"); }

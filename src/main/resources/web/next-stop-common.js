@@ -54,12 +54,17 @@ define('next-stop/common', ['wrm/context-path'], function (contextPath) {
         return sprint.name + (sprint.state === 'ACTIVE' ? ' (active)' : ' (future)');
     }
 
+    /* A background image, so that the style sheet can choose the one for Jira's dark theme. */
+    function logo() {
+        return el('span', { 'class': 'next-stop-logo', role: 'img', 'aria-label': 'Next Stop' });
+    }
+
     function issueLink(key) {
         return el('a', { href: contextPath() + '/browse/' + encodeURIComponent(key) }, key);
     }
 
     return {
         el: el, clear: clear, request: request, message: message, fill: fill,
-        sprintLabel: sprintLabel, issueLink: issueLink
+        sprintLabel: sprintLabel, logo: logo, issueLink: issueLink
     };
 });
