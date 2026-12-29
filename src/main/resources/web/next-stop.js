@@ -52,7 +52,7 @@ AJS.toInit(function () {
         previewButton
     ]);
     var report = el('div', { 'class': 'next-stop-report', 'aria-live': 'polite' });
-    root.appendChild(el('h2', {}, common.logo()));
+    root.appendChild(common.header(true));
     root.appendChild(el('p', {}, 'Move the incomplete issues of an active sprint to another sprint.'));
     root.appendChild(form);
     root.appendChild(report);

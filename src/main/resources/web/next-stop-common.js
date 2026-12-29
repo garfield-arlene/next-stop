@@ -2,6 +2,8 @@
 define('next-stop/common', ['wrm/context-path'], function (contextPath) {
     'use strict';
 
+    var version = window.WRM.data.claim('com.garfieldarlene.jira.next-stop:next-stop-common.version');
+
     /* Builds an element. Text is always set as text, so Jira content is never treated as HTML. */
     function el(tag, attributes, children) {
         var node = document.createElement(tag);
@@ -59,12 +61,20 @@ define('next-stop/common', ['wrm/context-path'], function (contextPath) {
         return el('span', { 'class': 'next-stop-logo', role: 'img', 'aria-label': 'Next Stop' });
     }
 
+    /* The logo, as a heading if wanted, with the version next to it. */
+    function header(heading) {
+        return el('div', { 'class': 'next-stop-header' }, [
+            heading ? el('h2', {}, logo()) : logo(),
+            el('span', { 'class': 'next-stop-version' }, 'v' + version)
+        ]);
+    }
+
     function issueLink(key) {
         return el('a', { href: contextPath() + '/browse/' + encodeURIComponent(key) }, key);
     }
 
     return {
         el: el, clear: clear, request: request, message: message, fill: fill,
-        sprintLabel: sprintLabel, logo: logo, issueLink: issueLink
+        sprintLabel: sprintLabel, header: header, issueLink: issueLink
     };
 });

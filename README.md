@@ -212,6 +212,13 @@
   - [ ] Package and validate against Jira 10.3.26
   - [ ] Document installation and usage
 
+  ## Installing
+
+  1. Open the [latest release](https://github.com/garfield-arlene/next-stop/releases/latest) and download `next-stop-<version>.jar` under **Assets**.
+  2. In Jira, open **Administration > Manage apps**, choose **Upload app** and select the JAR.
+
+  The installed version is shown there, and next to the logo on the Next Stop page and gadget.
+
   ## Using Next Stop
 
   Open a Scrum board and choose **Board > Next Stop**, or go to `/plugins/servlet/next-stop`. Choose the source and destination sprint and select **Preview**.
@@ -264,6 +271,21 @@
   ```
 
   All use of Jira Software's internal services is in `InternalJiraSoftware`; check that class first when supporting another Jira version.
+
+  ### Checks on GitHub
+
+  Every push, including a merge, runs the **Build and release** workflow. It lints the XML files, scripts and Java code (`scripts/checkstyle.xml`), scans for
+  dependencies with known high or critical vulnerabilities and for committed secrets with Trivy, builds the plugin and runs the unit tests. A release is
+  published only if all of them pass. The integration tests need a running Jira, so run them locally.
+
+  ### Releasing
+
+  On GitHub, open **Actions > Build and release > Run workflow**, choose the branch, enter a version such as `1.0.0` and run it. This builds and tests the
+  plugin, creates the tag `v1.0.0` and publishes a release with the JAR. Pushing a tag such as `v1.0.0` does the same. GitHub shows **Run workflow** only once
+  the workflow is on the default branch.
+
+  Leave the version empty to only build. A version such as `1.1.0-beta.1` is published as a pre-release. Running an existing version again rebuilds it from its
+  tag and replaces its JAR. Every build, released or not, also keeps its JAR as the `next-stop-plugin` artifact of the run.
 
   ## Project status
 

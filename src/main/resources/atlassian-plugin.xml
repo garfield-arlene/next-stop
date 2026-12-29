@@ -23,6 +23,8 @@
     <web-resource key="next-stop-common" name="Next Stop shared script">
         <dependency>com.atlassian.auiplugin:ajs</dependency>
         <dependency>com.atlassian.plugins.atlassian-plugins-webresource-plugin:context-path</dependency>
+        <dependency>com.atlassian.plugins.atlassian-plugins-webresource-plugin:data</dependency>
+        <data key="version" class="com.garfieldarlene.jira.nextstop.web.VersionDataProvider"/>
         <resource type="download" name="next-stop-common.js" location="web/next-stop-common.js"/>
         <resource type="download" name="next-stop-common.css" location="web/next-stop-common.css"/>
         <resource type="download" name="next-stop-logo.svg" location="images/next-stop-logo.svg"/>
