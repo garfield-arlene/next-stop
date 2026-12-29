@@ -254,6 +254,17 @@ def main():
     check("the issues stay in the destination after the sprint closes",
           {setup.sprint_of(k) for k in (todo, doing, parent)}, {future_a})
 
+    print("Priority and points")
+    story, plain = setup.issue("NSA", "Estimated", "Story"), setup.issue("NSA", "Not estimated", "Story")
+    admin.call("PUT", f"/rest/api/2/issue/{story}", {"fields": {"priority": {"name": "High"}}})
+    admin.call("PUT", f"/rest/agile/1.0/issue/{story}/estimation?boardId={board_a}", {"value": "2.5"})
+    current = setup.sprint(board_a, "A current 1a", [story, plain], active=True)
+    status, report = lead.transfer("preview", board_a, current, board_a, future_a)
+    shown = {i["key"]: (i.get("priority"), i.get("estimate")) for i in report["issues"]}
+    check("the preview shows the board's estimate and the priority", (report.get("estimateName"), shown),
+          ("Story Points", {story: ("High", 2.5), plain: ("Medium", None)}))
+    setup.close(current)
+
     print("Selected issues")
     later_a = setup.sprint(board_a, "A after next")
     one, two, three = (setup.issue("NSA", f"Choice {n}") for n in (1, 2, 3))

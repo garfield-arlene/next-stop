@@ -2,6 +2,7 @@ package com.garfieldarlene.jira.nextstop.software;
 
 import com.atlassian.greenhopper.model.query.ClauseToAdd;
 import com.atlassian.greenhopper.model.rapid.RapidView;
+import com.atlassian.greenhopper.model.rapid.StatisticsField;
 import com.atlassian.greenhopper.model.validation.ErrorCollection;
 import com.atlassian.greenhopper.service.ServiceOutcome;
 import com.atlassian.greenhopper.service.ServiceResult;
@@ -11,6 +12,7 @@ import com.atlassian.greenhopper.service.rapid.RapidViewQueryService;
 import com.atlassian.greenhopper.service.rapid.view.RapidViewPermissionService;
 import com.atlassian.greenhopper.service.rapid.view.RapidViewService;
 import com.atlassian.greenhopper.service.rapid.view.RapidViewSprintQueryService;
+import com.atlassian.greenhopper.service.rapid.view.statistics.EstimateStatisticService;
 import com.atlassian.greenhopper.service.sprint.Sprint;
 import com.atlassian.greenhopper.service.sprint.SprintIssueService;
 import com.atlassian.greenhopper.service.sprint.SprintPermissionService;
@@ -19,6 +21,7 @@ import com.atlassian.greenhopper.service.sprint.SprintService;
 import com.atlassian.jira.component.ComponentAccessor;
 import com.atlassian.jira.issue.Issue;
 import com.atlassian.jira.issue.MutableIssue;
+import com.atlassian.jira.issue.fields.CustomField;
 import com.atlassian.jira.jql.builder.JqlClauseBuilder;
 import com.atlassian.jira.jql.builder.JqlQueryBuilder;
 import com.atlassian.jira.user.ApplicationUser;
@@ -34,7 +37,9 @@ import org.springframework.context.ApplicationContext;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -110,6 +115,29 @@ public class InternalJiraSoftware implements JiraSoftware {
             .issue().in(issueIds.toArray(Long[]::new)).buildQuery();
         return value(user, service(SearchService.class).search(user, query)).getResults().stream()
             .map(Issue::getId).collect(Collectors.toSet());
+    }
+
+    @Override
+    public Estimates estimates(ApplicationUser user, long boardId, Collection<Issue> issues) {
+        EstimateStatisticService service = service(EstimateStatisticService.class);
+        StatisticsField statistic = service.getEstimateStatistic(view(user, boardId));
+        if (statistic == null || !statistic.isFieldBased() || !service.isEstimateStatisticValidAndEnabled(statistic)) {
+            return Estimates.NONE;
+        }
+        CustomField field = statistic.getField() instanceof CustomField custom ? custom : null;
+        Map<Long, Double> values = new HashMap<>();
+        for (Issue issue : issues) {
+            if (service.isEstimateStatisticFieldAndNotApplicable(statistic, issue)) {
+                continue;
+            }
+            if (field != null && issue.getCustomFieldValue(field) instanceof Number number) {
+                values.put(issue.getId(), number.doubleValue());
+            } else if (field == null && issue.getOriginalEstimate() != null) {
+                values.put(issue.getId(), issue.getOriginalEstimate() / 3600.0);
+            }
+        }
+        // The only field besides custom fields that a board can estimate with is the original time estimate.
+        return new Estimates(field == null ? "Original estimate (hours)" : field.getName(), values);
     }
 
     @Override

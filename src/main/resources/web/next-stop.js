@@ -6,7 +6,12 @@ AJS.toInit(function () {
     if (!root) {
         return;
     }
-    var API = AJS.contextPath() + '/rest/next-stop/1.0/';
+    var common = require('next-stop/common');
+    var el = common.el;
+    var clear = common.clear;
+    var request = common.request;
+    var message = common.message;
+    var fill = common.fill;
     var OUTCOMES = {
         READY: ['Will move', 'aui-lozenge-current'],
         MOVED: ['Moved', 'aui-lozenge-success'],
@@ -22,46 +27,8 @@ AJS.toInit(function () {
     };
     // Changes with every new selection or request, so that late answers can be recognised.
     var generation = 0;
-
-    /* Builds an element. Text is always set as text, so Jira content is never treated as HTML. */
-    function el(tag, attributes, children) {
-        var node = document.createElement(tag);
-        Object.keys(attributes || {}).forEach(function (name) {
-            node.setAttribute(name, attributes[name]);
-        });
-        [].concat(children || []).forEach(function (child) {
-            node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
-        });
-        return node;
-    }
-
-    function clear(node) {
-        while (node.firstChild) {
-            node.removeChild(node.firstChild);
-        }
-    }
-
-    function request(path, body) {
-        return fetch(API + path, {
-            method: body ? 'POST' : 'GET',
-            credentials: 'same-origin',
-            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-            body: body ? JSON.stringify(body) : undefined
-        }).then(function (response) {
-            return response.json().catch(function () {
-                return {};
-            }).then(function (data) {
-                if (!response.ok) {
-                    throw new Error(data.message || 'Jira answered with an error (' + response.status + ').');
-                }
-                return data;
-            });
-        });
-    }
-
-    function message(type, text) {
-        return el('div', { 'class': 'aui-message aui-message-' + type }, el('p', {}, text));
-    }
+    // The chosen column, kept from the preview to the result and to the next preview. Null for Jira's order.
+    var sorting = null;
 
     function picker(name, title) {
         var board = el('select', { id: 'next-stop-' + name + '-board', 'class': 'select' });
@@ -75,14 +42,6 @@ AJS.toInit(function () {
                 el('label', { 'for': sprint.id }, 'Sprint'), sprint
             ])
         };
-    }
-
-    function fill(select, placeholder, items, label) {
-        clear(select);
-        select.appendChild(el('option', { value: '' }, placeholder));
-        items.forEach(function (item) {
-            select.appendChild(el('option', { value: String(item.id) }, label(item)));
-        });
     }
 
     var source = picker('source', 'From');
@@ -120,7 +79,12 @@ AJS.toInit(function () {
         report.appendChild(message('error', error.message));
     }
 
-    function loadSprints(side) {
+    function has(items, id) {
+        return items.some(function (item) { return String(item.id) === id; });
+    }
+
+    /* Selects the wanted sprint, if the board has it. */
+    function loadSprints(side, wanted) {
         var boardId = side.board.value;
         fill(side.sprint, boardId ? 'Loading…' : 'Choose a board first', []);
         side.sprint.disabled = true;
@@ -136,12 +100,13 @@ AJS.toInit(function () {
                 ? sprints.filter(function (s) { return s.state === 'ACTIVE'; })
                 : sprints;
             var none = side === source ? 'No active sprint on this board' : 'No active or future sprint on this board';
-            fill(side.sprint, usable.length ? 'Choose a sprint' : none, usable, function (s) {
-                return s.name + (s.state === 'ACTIVE' ? ' (active)' : ' (future)');
-            });
+            fill(side.sprint, usable.length ? 'Choose a sprint' : none, usable, common.sprintLabel);
             side.sprint.disabled = !usable.length;
             if (side === source && usable.length === 1) {
                 side.sprint.value = String(usable[0].id);
+            }
+            if (has(usable, wanted)) {
+                side.sprint.value = wanted;
             }
             changed();
         }).catch(function (error) {
@@ -178,28 +143,105 @@ AJS.toInit(function () {
             var count = selected().length;
             all.checked = count > 0 && count === movable.length;
             all.indeterminate = count > 0 && count < movable.length;
-            onChange(count);
+            onChange(selected());
         }
 
         return { boxes: boxes, all: all, selected: selected, update: update };
     }
 
-    function issueTable(issues, finished, choice) {
+    /* Adds up estimates without showing rounding errors such as 0.30000000000000004. */
+    function total(issues) {
+        return Number(issues.reduce(function (sum, issue) { return sum + (issue.estimate || 0); }, 0).toFixed(2));
+    }
+
+    /* The columns of the issue table: what to show, what to sort by, and whether to start with the largest. */
+    function columns(finished, estimateName) {
+        function label(issue) {
+            return finished && issue.outcome === 'SKIPPED' ? 'Not moved' : OUTCOMES[issue.outcome][0];
+        }
+        function text(name) {
+            return { show: function (issue) { return issue[name] || ''; }, by: function (issue) { return issue[name]; } };
+        }
+        var all = [
+            { title: 'Issue', show: function (issue) { return common.issueLink(issue.key); }, by: function (issue) { return issue.key; } },
+            Object.assign({ title: 'Summary' }, text('summary')),
+            // Jira numbers priorities from the most important, so this puts the highest first.
+            { title: 'Priority', show: text('priority').show, by: function (issue) { return issue.priorityOrder; } }
+        ];
+        if (estimateName) {
+            all.push({
+                title: estimateName,
+                show: function (issue) { return typeof issue.estimate === 'number' ? String(total([issue])) : '–'; },
+                by: function (issue) { return issue.estimate; },
+                largestFirst: true
+            });
+        }
+        return all.concat([
+            Object.assign({ title: 'Status' }, text('status')),
+            {
+                title: 'Result',
+                show: function (issue) { return el('span', { 'class': 'aui-lozenge ' + OUTCOMES[issue.outcome][1] }, label(issue)); },
+                by: label
+            },
+            Object.assign({ title: 'Reason' }, text('message'))
+        ]);
+    }
+
+    /* Sorts by a column. Issues without a value come last in both directions; equal ones keep their order. */
+    function sorted(issues, column, descending) {
+        function missing(value) {
+            return value === undefined || value === null || value === '';
+        }
+        return issues.slice().sort(function (a, b) {
+            var x = column.by(a);
+            var y = column.by(b);
+            if (missing(x) || missing(y)) {
+                return Number(missing(x)) - Number(missing(y));
+            }
+            // "numeric" puts NSA-9 before NSA-10.
+            var order = typeof x === 'number' ? x - y : x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+            return descending ? -order : order;
+        });
+    }
+
+    function issueTable(issues, finished, choice, estimateName) {
+        var body = el('tbody');
+        var rows = {};
+        var all = columns(finished, estimateName);
+        var headings = all.map(function (column) {
+            var button = el('button', { type: 'button', 'class': 'next-stop-sort' }, column.title);
+            button.addEventListener('click', function () {
+                sorting = sorting && sorting.title === column.title
+                    ? { title: column.title, descending: !sorting.descending }
+                    : { title: column.title, descending: !!column.largestFirst };
+                arrange();
+            });
+            return el('th', { scope: 'col' }, button);
+        });
+        issues.forEach(function (issue) {
+            var cells = all.map(function (column) { return el('td', {}, column.show(issue)); });
+            rows[issue.key] = el('tr', { 'data-issue-key': issue.key, 'data-outcome': issue.outcome },
+                (choice ? [el('td', {}, choice.boxes[issue.key])] : []).concat(cells));
+        });
+
+        /* Moves the existing rows, so ticks are kept. */
+        function arrange() {
+            var current = null;
+            all.forEach(function (column, index) {
+                var active = !!sorting && sorting.title === column.title;
+                current = active ? column : current;
+                headings[index].setAttribute('aria-sort',
+                    !active ? 'none' : sorting.descending ? 'descending' : 'ascending');
+            });
+            (current ? sorted(issues, current, sorting.descending) : issues).forEach(function (issue) {
+                body.appendChild(rows[issue.key]);
+            });
+        }
+
+        arrange();
         return el('table', { 'class': 'aui' }, [
-            el('thead', {}, el('tr', {}, (choice ? [el('th', { scope: 'col' }, choice.all)] : []).concat(['Issue', 'Summary', 'Status', 'Result', 'Reason'].map(function (title) {
-                return el('th', { scope: 'col' }, title);
-            })))),
-            el('tbody', {}, issues.map(function (issue) {
-                var outcome = OUTCOMES[issue.outcome];
-                var text = finished && issue.outcome === 'SKIPPED' ? 'Not moved' : outcome[0];
-                return el('tr', { 'data-issue-key': issue.key, 'data-outcome': issue.outcome }, (choice ? [el('td', {}, choice.boxes[issue.key])] : []).concat([
-                    el('td', {}, el('a', { href: AJS.contextPath() + '/browse/' + encodeURIComponent(issue.key) }, issue.key)),
-                    el('td', {}, issue.summary || ''),
-                    el('td', {}, issue.status || ''),
-                    el('td', {}, el('span', { 'class': 'aui-lozenge ' + outcome[1] }, text)),
-                    el('td', {}, issue.message || '')
-                ]));
-            }))
+            el('thead', {}, el('tr', {}, (choice ? [el('th', { scope: 'col' }, choice.all)] : []).concat(headings))),
+            body
         ]);
     }
 
@@ -209,7 +251,14 @@ AJS.toInit(function () {
             return data.issues.filter(function (issue) { return issue.outcome === outcome; }).length;
         };
         var run = el('button', { type: 'button', 'class': 'aui-button aui-button-primary next-stop-run' });
-        var choice = finished || !count('READY') ? null : issuePicker(data.issues, function (selected) {
+        var sum = el('p', { 'class': 'next-stop-total' });
+        var choice = finished || !count('READY') ? null : issuePicker(data.issues, function (keys) {
+            var selected = keys.length;
+            if (data.estimateName) {
+                sum.textContent = data.estimateName + ' selected: ' + total(data.issues.filter(function (issue) {
+                    return keys.indexOf(issue.key) >= 0;
+                }));
+            }
             run.disabled = !selected;
             run.textContent = selected
                 ? 'Run now: move ' + selected + (selected === 1 ? ' issue' : ' issues') + ' to ' + data.destination.name
@@ -227,13 +276,16 @@ AJS.toInit(function () {
             report.appendChild(message('warning', warning));
         });
         if (data.issues.length) {
-            report.appendChild(issueTable(data.issues, finished, choice));
+            report.appendChild(issueTable(data.issues, finished, choice, data.estimateName));
         }
         if (count('NOT_SELECTED')) {
             report.appendChild(el('p', {}, 'To move the issues you did not select, choose another destination above and select Preview.'));
         }
         if (choice) {
             choice.update();
+            if (data.estimateName) {
+                report.appendChild(sum);
+            }
             run.addEventListener('click', function () {
                 run.disabled = true;
                 send('transfers/run', Object.assign({ issueKeys: choice.selected() }, transfer), 'Moving issues…');
@@ -285,10 +337,14 @@ AJS.toInit(function () {
             showError(new Error('You do not administer any board that uses sprints.'));
             return;
         }
-        var wanted = new URLSearchParams(window.location.search).get('boardId');
-        if (boards.some(function (board) { return String(board.id) === wanted; })) {
-            source.board.value = wanted;
-            source.board.dispatchEvent(new Event('change'));
+        // The Board menu gives the source board; the dashboard gadget gives all four.
+        var wanted = new URLSearchParams(window.location.search);
+        if (has(boards, wanted.get('boardId'))) {
+            source.board.value = wanted.get('boardId');
+            destination.board.value = has(boards, wanted.get('destinationBoardId'))
+                ? wanted.get('destinationBoardId') : source.board.value;
+            loadSprints(source, wanted.get('sourceSprintId'));
+            loadSprints(destination, wanted.get('destinationSprintId'));
         }
     }).catch(showError);
 });

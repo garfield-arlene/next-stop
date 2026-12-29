@@ -18,11 +18,38 @@
         <url-pattern>/next-stop</url-pattern>
     </servlet>
 
-    <web-resource key="next-stop-page" name="Next Stop page">
+    <web-resource key="next-stop-common" name="Next Stop shared script">
         <dependency>com.atlassian.auiplugin:ajs</dependency>
+        <dependency>com.atlassian.plugins.atlassian-plugins-webresource-plugin:context-path</dependency>
+        <resource type="download" name="next-stop-common.js" location="web/next-stop-common.js"/>
+    </web-resource>
+
+    <web-resource key="next-stop-page" name="Next Stop page">
+        <dependency>${project.groupId}.${project.artifactId}:next-stop-common</dependency>
         <resource type="download" name="next-stop.js" location="web/next-stop.js"/>
         <resource type="download" name="next-stop.css" location="web/next-stop.css"/>
     </web-resource>
+
+    <web-resource key="next-stop-gadget-resources" name="Next Stop dashboard gadget">
+        <context>atl.dashboard</context>
+        <dependency>${project.groupId}.${project.artifactId}:next-stop-common</dependency>
+        <resource type="download" name="next-stop-gadget.js" location="web/next-stop-gadget.js"/>
+        <resource type="download" name="next-stop-gadget.css" location="web/next-stop-gadget.css"/>
+    </web-resource>
+
+    <dashboard-item key="next-stop-gadget" name="Next Stop" configurable="true">
+        <definition>
+            <title>Next Stop</title>
+            <categories>
+                <category>Jira</category>
+            </categories>
+            <author>
+                <name>Garfield Arlene</name>
+            </author>
+        </definition>
+        <description>Shows which unfinished issues are ready to move to the next sprint.</description>
+        <amd-module>next-stop/gadget</amd-module>
+    </dashboard-item>
 
     <web-item key="next-stop-board-menu" name="Next Stop in the Board menu" section="board-tools-1" weight="100">
         <label>Next Stop</label>

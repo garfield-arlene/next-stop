@@ -1,6 +1,7 @@
 package com.garfieldarlene.jira.nextstop.transfer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,9 +13,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.atlassian.jira.issue.Issue;
+import com.atlassian.jira.issue.priority.Priority;
 import com.atlassian.jira.issue.status.Status;
 import com.atlassian.jira.user.ApplicationUser;
 import com.garfieldarlene.jira.nextstop.software.BoardRef;
+import com.garfieldarlene.jira.nextstop.software.Estimates;
 import com.garfieldarlene.jira.nextstop.software.JiraSoftware;
 import com.garfieldarlene.jira.nextstop.software.SprintRef;
 import com.garfieldarlene.jira.nextstop.software.SprintRef.State;
@@ -24,6 +27,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -56,6 +60,8 @@ public class TransferServiceTest {
         when(jira.incompleteIssues(user, SOURCE, SOURCE_BOARD)).thenReturn(List.of(first, second));
         when(jira.countAllIncompleteIssues(user, SOURCE, SOURCE_BOARD)).thenReturn(2L);
         when(jira.issuesOnBoard(user, DESTINATION_BOARD, List.of(101L, 102L))).thenReturn(Set.of(101L, 102L));
+        when(jira.estimates(user, SOURCE_BOARD, List.of(first, second))).thenReturn(Estimates.NONE);
+        when(jira.estimates(user, SOURCE_BOARD, List.of())).thenReturn(Estimates.NONE);
         when(jira.isInSprint(eq(user), anyLong(), anyLong())).thenReturn(true);
         when(jira.moveIssue(eq(user), anyLong(), anyLong())).thenReturn(Optional.empty());
     }
@@ -68,6 +74,25 @@ public class TransferServiceTest {
         assertEquals(List.of(Outcome.READY, Outcome.READY), outcomes(report));
         assertTrue(report.warnings().isEmpty());
         verifyNothingMoved();
+    }
+
+    @Test
+    public void reportsPriorityAndEstimateBeforeAndAfterTheMove() {
+        Priority high = mock(Priority.class);
+        when(high.getName()).thenReturn("High");
+        when(high.getSequence()).thenReturn(2L);
+        when(first.getPriority()).thenReturn(high);
+        when(jira.estimates(user, SOURCE_BOARD, List.of(first, second)))
+            .thenReturn(new Estimates("Story Points", Map.of(101L, 5.0)));
+
+        for (TransferReport report : List.of(service.preview(user, REQUEST), service.run(user, REQUEST))) {
+            assertEquals("Story Points", report.estimateName());
+            assertEquals("High", report.issues().get(0).priority());
+            assertEquals(Long.valueOf(2), report.issues().get(0).priorityOrder());
+            assertEquals(Double.valueOf(5), report.issues().get(0).estimate());
+            assertNull(report.issues().get(1).priority());
+            assertNull(report.issues().get(1).estimate());
+        }
     }
 
     @Test

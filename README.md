@@ -202,6 +202,8 @@
   - [x] Add source and destination selectors
   - [x] Implement transfer preview
   - [x] Implement Run Now
+  - [x] Select individual issues
+  - [x] Add a dashboard gadget
   - [ ] Add cluster-safe scheduled execution
   - [ ] Add conflict and concurrency protection
   - [ ] Add execution history and issue-level results
@@ -213,6 +215,8 @@
   ## Using Next Stop
 
   Open a Scrum board and choose **Board > Next Stop**, or go to `/plugins/servlet/next-stop`. Choose the source and destination sprint and select **Preview**.
+  The preview shows each issue's priority and estimate, using the field the source board estimates with, and the total of the ticked issues.
+  Select a column heading to sort by it, and again to reverse the order.
   Every issue that can move is ticked. Untick those that should stay, then select **Run now**. A run repeats all checks and reports the issues that were not
   moved, with the reason. To send the remaining issues to a different sprint, choose another destination and preview again.
 
@@ -220,6 +224,12 @@
   - Issues hidden by the source board's filter are included. Issues outside the destination board's filter are not moved.
   - Incomplete issues you cannot see are counted, but not identified or moved.
   - Sub-tasks follow their parent and are not listed.
+
+  ### Dashboard gadget
+
+  Choose **Add gadget** on a dashboard and add **Next Stop**. Select the board to move from, and the board and sprint to move to. **First future sprint** keeps
+  working from sprint to sprint, so the gadget needs setting up only once. It shows how many issues are ready to move, which would stay behind and why, and
+  links to the Next Stop page. It never moves issues itself. Only administrators of both boards see the summary; other people see a message instead.
 
   ### REST API
 

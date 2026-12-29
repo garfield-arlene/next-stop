@@ -32,7 +32,7 @@ jobs:
         run: |
           bash -n scripts/dev-jira.sh
           python3 -m py_compile scripts/integration_test.py
-          node --check src/main/resources/web/next-stop.js
+          for script in src/main/resources/web/*.js; do node --check "$script"; done
 
       - name: Build plugin and run unit tests
         run: mvn -B -ntp -gs scripts/maven-settings.xml package

@@ -47,6 +47,9 @@ public interface JiraSoftware {
     /** Which of the issues match the board's filter. */
     Set<Long> issuesOnBoard(ApplicationUser user, long boardId, Collection<Long> issueIds);
 
+    /** The issues' estimates, read from the field that the board is configured to use. */
+    Estimates estimates(ApplicationUser user, long boardId, Collection<Issue> issues);
+
     /** Whether the user may edit the issue and change its sprint. */
     boolean canMoveIssue(ApplicationUser user, Issue issue);
 

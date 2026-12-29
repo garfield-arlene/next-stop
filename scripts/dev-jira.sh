@@ -54,8 +54,15 @@ failed() {
     die "$1 Full log: $LOG"
 }
 
+# Jira's test data says port 2990. Dashboards use this address for their requests, so it must be right.
+set_base_url() {
+    curl -fsS -m 30 -o /dev/null -u admin:admin -X PUT -H 'Content-Type: application/json' \
+        --data "$URL" "$URL/rest/api/2/settings/baseUrl" \
+        || echo "WARNING: could not set Jira's base URL to $URL. Dashboards will not work until you do." >&2
+}
+
 start() {
-    jira_up && { echo "Jira is already running at $URL"; return; }
+    jira_up && { set_base_url; echo "Jira is already running at $URL"; return; }
     if ! group >/dev/null; then
         (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && die "Port $PORT is used by another program."
         find_tools
@@ -77,6 +84,7 @@ start() {
         [ $((SECONDS - begin)) -lt "$START_TIMEOUT" ] || failed "Jira did not start in ${START_TIMEOUT}s."
         sleep 5
     done
+    set_base_url
     echo "Jira is running at $URL (admin / admin). Next Stop: $URL/plugins/servlet/next-stop"
 }
 

@@ -3,6 +3,7 @@ package com.garfieldarlene.jira.nextstop.transfer;
 import com.atlassian.jira.issue.Issue;
 import com.atlassian.jira.user.ApplicationUser;
 import com.garfieldarlene.jira.nextstop.software.BoardRef;
+import com.garfieldarlene.jira.nextstop.software.Estimates;
 import com.garfieldarlene.jira.nextstop.software.JiraSoftware;
 import com.garfieldarlene.jira.nextstop.software.SprintRef;
 import com.garfieldarlene.jira.nextstop.transfer.IssueResult.Outcome;
@@ -73,7 +74,7 @@ public class TransferService {
                 : candidate.with(Outcome.NOT_SELECTED, null));
         }
         // Finished, moved elsewhere, hidden or never existed: say the same for all, to disclose nothing.
-        selected.forEach(key -> results.add(new IssueResult(key, null, null, Outcome.SKIPPED, NOT_FOUND)));
+        selected.forEach(key -> results.add(new IssueResult(key, null, null, null, null, null, Outcome.SKIPPED, NOT_FOUND)));
 
         List<IssueResult> judged = everything ? results
             : results.stream().filter(r -> request.issueKeys().contains(r.key())).toList();
@@ -126,14 +127,18 @@ public class TransferService {
         Set<Long> onBoard = jiraSoftware.issuesOnBoard(user, request.destinationBoardId(),
             issues.stream().map(Issue::getId).toList());
 
+        Estimates estimates = jiraSoftware.estimates(user, request.sourceBoardId(), issues);
         List<Candidate> candidates = issues.stream().map(issue -> {
             String problem = !jiraSoftware.canMoveIssue(user, issue) ? NOT_EDITABLE
                 : !onBoard.contains(issue.getId()) ? NOT_ON_BOARD
                 : null;
             return new Candidate(issue.getId(), new IssueResult(issue.getKey(), issue.getSummary(),
-                issue.getStatus().getName(), problem == null ? Outcome.READY : Outcome.SKIPPED, problem));
+                issue.getStatus().getName(),
+                issue.getPriority() == null ? null : issue.getPriority().getName(),
+                issue.getPriority() == null ? null : issue.getPriority().getSequence(),
+                estimates.values().get(issue.getId()), problem == null ? Outcome.READY : Outcome.SKIPPED, problem));
         }).toList();
-        return new Plan(source, destination, candidates, Math.max(0, total - issues.size()));
+        return new Plan(source, destination, estimates.name(), candidates, Math.max(0, total - issues.size()));
     }
 
     private void requireBoardAdmin(ApplicationUser user, long boardId) {
@@ -174,11 +179,12 @@ public class TransferService {
 
     private record Candidate(long issueId, IssueResult result) {
         IssueResult with(Outcome outcome, String message) {
-            return new IssueResult(result.key(), result.summary(), result.status(), outcome, message);
+            return result.with(outcome, message);
         }
     }
 
-    private record Plan(SprintRef source, SprintRef destination, List<Candidate> candidates, long hiddenIssues) {
+    private record Plan(SprintRef source, SprintRef destination, String estimateName, List<Candidate> candidates,
+                        long hiddenIssues) {
         TransferReport report(Status status, List<IssueResult> results) {
             List<String> warnings = new ArrayList<>();
             if (hiddenIssues > 0) {
@@ -190,7 +196,7 @@ public class TransferService {
                     + (source.endDate() == null ? "." : " (" + source.endDate() + ").")
                     + " Move the issues before then.");
             }
-            return new TransferReport(status, source, destination, results, hiddenIssues, warnings);
+            return new TransferReport(status, source, destination, estimateName, results, hiddenIssues, warnings);
         }
     }
 }

@@ -5,3 +5,8 @@
 #next-stop select { box-sizing: border-box; max-width: none; width: 100%; }
 #next-stop .next-stop-report { margin-top: 24px; }
 #next-stop .next-stop-run { margin-top: 16px; }
+#next-stop .next-stop-sort { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: left; }
+#next-stop .next-stop-sort:hover { text-decoration: underline; }
+#next-stop .next-stop-sort::after { content: "\2195"; margin-left: 4px; opacity: .4; }
+#next-stop [aria-sort="ascending"] .next-stop-sort::after { content: "\2191"; opacity: 1; }
+#next-stop [aria-sort="descending"] .next-stop-sort::after { content: "\2193"; opacity: 1; }
