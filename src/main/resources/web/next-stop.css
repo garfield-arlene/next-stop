@@ -1,0 +1,7 @@
+#next-stop .next-stop-groups { display: flex; flex-wrap: wrap; gap: 24px; margin: 16px 0; }
+#next-stop .next-stop-side { border: 1px solid #dfe1e5; border-radius: 3px; flex: 1 1 280px; margin: 0; padding: 12px 16px 16px; }
+#next-stop .next-stop-side h3 { margin: 0; }
+#next-stop label { display: block; margin: 8px 0 4px; }
+#next-stop select { box-sizing: border-box; max-width: none; width: 100%; }
+#next-stop .next-stop-report { margin-top: 24px; }
+#next-stop .next-stop-run { margin-top: 16px; }

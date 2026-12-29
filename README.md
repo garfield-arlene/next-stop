@@ -6,7 +6,7 @@
   a closing sprint to a chosen destination sprint.
 
   > [!IMPORTANT]
-  > Next Stop is currently in the planning stage. The features described below have not yet been implemented.
+  > Next Stop is in early development. Preview and Run Now work on Jira Software 10.3.26. Scheduled transfers and execution history are not implemented yet.
 
   ## Why Next Stop?
 
@@ -196,12 +196,12 @@
 
   ## Planned roadmap
 
-  - [ ] Scaffold the Jira Data Center plugin
+  - [x] Scaffold the Jira Data Center plugin
   - [ ] Add persistent transfer configurations
-  - [ ] Implement board-administrator authorization
-  - [ ] Add source and destination selectors
-  - [ ] Implement transfer preview
-  - [ ] Implement Run Now
+  - [x] Implement board-administrator authorization
+  - [x] Add source and destination selectors
+  - [x] Implement transfer preview
+  - [x] Implement Run Now
   - [ ] Add cluster-safe scheduled execution
   - [ ] Add conflict and concurrency protection
   - [ ] Add execution history and issue-level results
@@ -209,6 +209,51 @@
   - [ ] Test permission revocation and disabled users
   - [ ] Package and validate against Jira 10.3.26
   - [ ] Document installation and usage
+
+  ## Using Next Stop
+
+  Open a Scrum board and choose **Board > Next Stop**, or go to `/plugins/servlet/next-stop`. Choose the source and destination sprint and select **Preview**.
+  Every issue that can move is ticked. Untick those that should stay, then select **Run now**. A run repeats all checks and reports the issues that were not
+  moved, with the reason. To send the remaining issues to a different sprint, choose another destination and preview again.
+
+  - Jira administrators count as administrators of every board, as they do in Jira itself.
+  - Issues hidden by the source board's filter are included. Issues outside the destination board's filter are not moved.
+  - Incomplete issues you cannot see are counted, but not identified or moved.
+  - Sub-tasks follow their parent and are not listed.
+
+  ### REST API
+
+  The page uses `/rest/next-stop/1.0`, which always acts as the logged-in user:
+
+  | Method | Path | Description |
+  | --- | --- | --- |
+  | `GET` | `/boards` | Boards the user administers |
+  | `GET` | `/boards/{boardId}/sprints` | Active and future sprints of a board |
+  | `POST` | `/transfers/preview` | Show what a transfer would do |
+  | `POST` | `/transfers/run` | Run the transfer |
+
+  Both `POST` calls take `sourceBoardId`, `sourceSprintId`, `destinationBoardId` and `destinationSprintId` as JSON.
+  `run` also accepts `issueKeys`, a list of the issues to move. Without it, every eligible issue is moved.
+
+  ## Development
+
+  Building needs JDK 17 and Maven 3.8 or later:
+
+  ```bash
+  mvn -gs scripts/maven-settings.xml package    # build and unit test; the plugin is target/next-stop-<version>.jar
+  scripts/dev-jira.sh start                     # Jira 10.3.26 with Next Stop on http://localhost:2991/jira (admin / admin)
+  scripts/dev-jira.sh test                      # integration tests against that Jira; creates projects NSA, NSB and NSC
+  scripts/dev-jira.sh stop
+  ```
+
+  The local Jira needs `javax.transaction:jta:1.0.1B`, whose JAR is no longer in the public Maven repositories. If it is missing from `~/.m2`, take
+  `lib/jta-1.0.1B.jar` from a Jira 9 installation and install it once:
+
+  ```bash
+  mvn install:install-file -Dfile=jta-1.0.1B.jar -DgroupId=javax.transaction -DartifactId=jta -Dversion=1.0.1B -Dpackaging=jar
+  ```
+
+  All use of Jira Software's internal services is in `InternalJiraSoftware`; check that class first when supporting another Jira version.
 
   ## Project status
 

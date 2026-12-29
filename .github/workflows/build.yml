@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and unit test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Check scripts
+        run: |
+          bash -n scripts/dev-jira.sh
+          python3 -m py_compile scripts/integration_test.py
+          node --check src/main/resources/web/next-stop.js
+
+      - name: Build plugin and run unit tests
+        run: mvn -B -ntp -gs scripts/maven-settings.xml package
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-stop-plugin
+          path: target/next-stop-*.jar
+          if-no-files-found: error

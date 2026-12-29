@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<atlassian-plugin key="${project.groupId}.${project.artifactId}" name="${project.name}" plugins-version="2">
+    <plugin-info>
+        <description>${project.description}</description>
+        <version>${plugin.version}</version>
+        <vendor name="Garfield Arlene" url="https://github.com/garfield-arlene/next-stop"/>
+        <param name="atlassian-data-center-status">compatible</param>
+        <param name="atlassian-data-center-compatible">true</param>
+    </plugin-info>
+
+    <rest key="next-stop-rest" path="/next-stop" version="1.0">
+        <description>Lists boards and sprints, and previews and runs transfers.</description>
+        <package>com.garfieldarlene.jira.nextstop.rest</package>
+    </rest>
+
+    <servlet key="next-stop-servlet" class="com.garfieldarlene.jira.nextstop.web.NextStopServlet">
+        <description>The Next Stop page.</description>
+        <url-pattern>/next-stop</url-pattern>
+    </servlet>
+
+    <web-resource key="next-stop-page" name="Next Stop page">
+        <dependency>com.atlassian.auiplugin:ajs</dependency>
+        <resource type="download" name="next-stop.js" location="web/next-stop.js"/>
+        <resource type="download" name="next-stop.css" location="web/next-stop.css"/>
+    </web-resource>
+
+    <web-item key="next-stop-board-menu" name="Next Stop in the Board menu" section="board-tools-1" weight="100">
+        <label>Next Stop</label>
+        <link linkId="next-stop-board-menu">/plugins/servlet/next-stop?boardId=${agileBoard.id}</link>
+    </web-item>
+</atlassian-plugin>
