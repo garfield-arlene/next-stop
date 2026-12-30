@@ -4,7 +4,7 @@ package com.garfieldarlene.jira.nextstop.transfer;
 public class TransferException extends RuntimeException {
 
     /** Why the transfer was refused. */
-    public enum Reason { INVALID, FORBIDDEN, NOT_FOUND }
+    public enum Reason { INVALID, FORBIDDEN, NOT_FOUND, CONFLICT }
 
     private final Reason reason;
 

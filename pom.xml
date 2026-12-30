@@ -6,7 +6,7 @@
 
     <groupId>com.garfieldarlene.jira</groupId>
     <artifactId>next-stop</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>2.0.0-SNAPSHOT</version>
     <packaging>atlassian-plugin</packaging>
 
     <name>Next Stop</name>
@@ -75,6 +75,15 @@
             <artifactId>spring-context</artifactId>
             <version>5.3.39-atlassian-13</version>
             <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.atlassian.activeobjects</groupId>
+            <artifactId>activeobjects-plugin</artifactId>
+            <version>6.1.12</version>
+            <scope>provided</scope>
+            <exclusions>
+                <exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.atlassian.json</groupId>

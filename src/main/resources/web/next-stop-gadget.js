@@ -57,15 +57,27 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
             return Promise.all(sources.map(function (source) {
                 var transfer = {
                     sourceBoardId: sourceBoard, sourceSprintId: source.id,
-                    destinationBoardId: destinationBoard, destinationSprintId: destination.id
+                    rest: { kind: 'SPRINT', boardId: destinationBoard, sprintId: destination.id }
                 };
-                return common.request('transfers/preview', transfer).then(function (report) {
-                    return summary(report, transfer);
+                return Promise.all([
+                    common.request('transfers/preview', transfer),
+                    common.request('boards/' + sourceBoard + '/sprints/' + source.id + '/plan')
+                ]).then(function (answers) {
+                    var report = answers[0];
+                    var problem = report.targets[0].problem;
+                    if (problem) {
+                        throw new Error(problem);
+                    }
+                    return summary(report, transfer, answers[1]);
                 });
             }));
         }).then(function (summaries) {
-            return summaries.length ? summaries
+            var nodes = summaries.length ? summaries
                 : [common.message('info', 'There is no active sprint to move issues from.')];
+            return common.request('boards/' + sourceBoard + '/runs').then(function (runs) {
+                return runs.length ? nodes.concat(el('p', { 'class': 'next-stop-last' }, 'Last transfer: ' + runs[0].sprintName + ', '
+                    + common.time(runs[0].startedAt) + '. ' + common.runResult(runs[0]) + '.')) : nodes;
+            });
         }, function (error) {
             return [common.message('warning', error.message)];
         }).then(function (nodes) {
@@ -75,11 +87,29 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
         });
     };
 
-    function summary(report, transfer) {
+    function summary(report, transfer, plan) {
+        // A saved plan says where the issues will really go, so it replaces the gadget's own destination.
+        var nodes = plan.revision ? [
+            el('h3', {}, report.source.name),
+            el('p', {}, plan.runAt ? [el('strong', {}, 'Moves by itself on ' + common.time(plan.runAt)), ', as planned by ' + plan.savedBy + '.']
+                : 'A plan by ' + plan.savedBy + ' is saved. It does not run by itself.')
+        ] : readiness(report);
+        report.warnings.forEach(function (warning) {
+            nodes.push(common.message('warning', warning));
+        });
+        var query = 'boardId=' + transfer.sourceBoardId + '&sourceSprintId=' + transfer.sourceSprintId
+            + '&destinationBoardId=' + transfer.rest.boardId + '&destinationSprintId=' + transfer.rest.sprintId;
+        nodes.push(el('p', {}, el('a', { href: contextPath() + '/plugins/servlet/next-stop?' + query },
+            plan.revision ? 'Open the plan' : 'Choose issues and move them')));
+        return el('div', { 'class': 'next-stop-summary' }, nodes);
+    }
+
+    /* What would move to the gadget's destination, and what would not. */
+    function readiness(report) {
         var staying = report.issues.filter(function (issue) { return issue.outcome !== 'READY'; });
         var ready = report.issues.length - staying.length;
         var nodes = [
-            el('h3', {}, report.source.name + ' → ' + report.destination.name),
+            el('h3', {}, report.source.name + ' → ' + report.targets[0].name),
             el('p', {}, [el('strong', {}, plural(ready)), ' ready to move'])
         ];
         if (staying.length) {
@@ -91,15 +121,7 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
                 nodes.push(el('p', {}, 'and ' + (staying.length - MAX_LISTED) + ' more'));
             }
         }
-        report.warnings.forEach(function (warning) {
-            nodes.push(common.message('warning', warning));
-        });
-        var query = Object.keys(transfer).map(function (name) {
-            return (name === 'sourceBoardId' ? 'boardId' : name) + '=' + transfer[name];
-        }).join('&');
-        nodes.push(el('p', {}, el('a', { href: contextPath() + '/plugins/servlet/next-stop?' + query },
-            'Choose issues and move them')));
-        return el('div', { 'class': 'next-stop-summary' }, nodes);
+        return nodes;
     }
 
     Gadget.prototype.renderEdit = function (context, preferences) {
