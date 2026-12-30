@@ -65,7 +65,8 @@ public class DatabaseRunStore implements RunStore {
 
     @Override
     public Optional<StoredRun> find(long id) {
-        return read(Query.select().where("ID = ?", Math.toIntExact(id))).stream().findFirst();
+        // Ids come from the browser, and row ids are ints: a larger number cannot be a row.
+        return id == (int) id ? read(Query.select().where("ID = ?", (int) id)).stream().findFirst() : Optional.empty();
     }
 
     @Override

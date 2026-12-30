@@ -76,7 +76,7 @@ and select **Save and schedule**. Choose a time at least 10 minutes before the s
 after its end, and a plan cannot run once its sprint is closed.
 
 - The plan runs within about a minute of that time, on one node of a cluster.
-- It runs with the permissions of the person who saved it last, and repeats all checks. If that person's account is disabled or they lost a permission,
+- It runs with the permissions of the person who saved it last, and repeats all checks. If that person can no longer use Jira or lost a permission,
   nothing moves and the history says why.
 - If Jira is not running at that time, the plan runs after Jira starts, provided the sprint is still active.
 - To change or cancel it, open it from **Scheduled transfers** at the bottom of the page. Running the plan yourself also cancels its schedule.

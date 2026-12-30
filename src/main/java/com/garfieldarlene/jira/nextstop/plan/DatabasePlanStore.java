@@ -64,7 +64,9 @@ public class DatabasePlanStore implements PlanStore {
 
     @Override
     public boolean delete(long sprintId, long revision) {
-        return database.deleteWithSQL(PlanRow.class, "ID = ? AND SPRINT_ID = ?", Math.toIntExact(revision), sprintId) > 0;
+        // Revisions come from the browser, and row ids are ints: a larger number cannot be a row.
+        return revision == (int) revision
+            && database.deleteWithSQL(PlanRow.class, "ID = ? AND SPRINT_ID = ?", (int) revision, sprintId) > 0;
     }
 
     private boolean exists(long sprintId) {
