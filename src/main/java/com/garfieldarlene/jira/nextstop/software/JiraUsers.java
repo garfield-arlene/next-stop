@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 /** What Next Stop needs to know about the users it stores by key. */
 public interface JiraUsers {
 
-    /** The user, unless deleted or disabled. */
+    /** The user, unless deleted, disabled or without access to Jira Software. */
     Optional<ApplicationUser> active(String key);
 
     /** The display name, or the key if the user does not exist anymore. */

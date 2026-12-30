@@ -370,6 +370,9 @@ def main():
 
     print("Scheduled plans and history")
     helper_key, leaver_key = setup.user("nst-helper"), setup.user("nst-leaver")
+    outcast_key, outcast = setup.user("nst-outcast"), Jira(url, "nst-outcast", PASSWORD)
+    admin.call("POST", "/rest/api/2/user/application?username=nst-outcast&applicationKey=jira-software")
+    setup.project_admin("NSA", "nst-outcast")
     helper, leaver = Jira(url, "nst-helper", PASSWORD), Jira(url, "nst-leaver", PASSWORD)
     admin.call("PUT", "/rest/api/2/user?username=nst-leaver", {"active": True})
     setup.project_admin("NSA", "nst-helper")
@@ -399,10 +402,15 @@ def main():
     check("a time in the past is refused", lead.send("PUT", later_plan, {
         "revision": lead.call("GET", later_plan)["revision"], "runAt": "2020-01-01T00:00:00Z", "rest": BACKLOG})[0], 400)
     lead.call("DELETE", f"{cancelled_plan}?revision={lead.call('GET', cancelled_plan)['revision']}")
+    former, former_sprint, former_board, _ = scheduled("Lost access", outcast, outcast_key, 20)
     setup.board_admins(lost_board, [lead_key])
+    # The account stays active and keeps its roles, but may no longer use Jira.
+    admin.call("DELETE", "/rest/api/2/user/application?username=nst-outcast&applicationKey=jira-software")
+    check("a user without access to Jira cannot log in", outcast.send("GET", "/rest/api/2/myself")[0], 401)
     admin.call("PUT", "/rest/api/2/user?username=nst-leaver", {"active": False})
     setup.close(closed_sprint)
-    expected = {normal_board: "COMPLETED", lost_board: "NOT_RUN", gone_board: "NOT_RUN", closed_board: "NOT_RUN"}
+    expected = {normal_board: "COMPLETED", lost_board: "NOT_RUN", gone_board: "NOT_RUN", closed_board: "NOT_RUN",
+                former_board: "NOT_RUN"}
 
     def latest(board):
         return next(iter(lead.call("GET", f"/rest/next-stop/1.0/boards/{board}/runs")), {})
@@ -417,9 +425,9 @@ def main():
     check("the issue moved by itself", setup.sprint_of(normal), future_a)
     changes = admin.call("GET", f"/rest/api/2/issue/{normal}?expand=changelog")["changelog"]["histories"]
     check("under the name of the user who saved the plan", changes[-1]["author"]["name"], "nst-lead")
-    check("nothing moved for users who lost their permission or account",
-          [setup.sprint_of(lost), setup.sprint_of(gone)], [lost_sprint, gone_sprint])
-    print(f"  reasons: {[runs[b]['message'] for b in (lost_board, gone_board, closed_board)]}")
+    check("nothing moved for users who lost their permission, account or access",
+          [setup.sprint_of(lost), setup.sprint_of(gone), setup.sprint_of(former)], [lost_sprint, gone_sprint, former_sprint])
+    print(f"  reasons: {[runs[b]['message'] for b in (lost_board, gone_board, closed_board, former_board)]}")
     check("a plan runs only once", lead.send("GET", normal_plan)[0], 204)
     check("plans that are not due or were cancelled did not run",
           [setup.sprint_of(later), setup.sprint_of(cancelled), latest(later_board), latest(cancelled_board)],
@@ -430,6 +438,16 @@ def main():
           [(normal, "Due", "MOVED")])
     check("the history is refused for others",
           {outsider.send("GET", p)[0] for p in (history, f"{history}/{details['id']}")}, {403})
+    check("ids that are too large are not found", [lead.send("GET", f"{history}/99999999999")[0],
+                                                     lead.send("DELETE", f"{later_plan}?revision=99999999999")[0]], [404, 409])
+    check("an overlong issue key is refused",
+          lead.plan("preview", normal_board, normal_sprint, [(BACKLOG, ["X" * 300])])[0], 400)
+    revision = lead.call("GET", later_plan)["revision"]
+    lead.headers["Access-Control-Request-Method"] = "DELETE"
+    lead.headers["Origin"] = "http://other.example"
+    check("an OPTIONS request changes nothing", (lead.send("OPTIONS", f"{later_plan}?revision={revision}")[0] >= 400,
+                                                 admin.call("GET", later_plan)["revision"]), (True, revision))
+    del lead.headers["Access-Control-Request-Method"], lead.headers["Origin"]
     crowded = [setup.issue("NSA", f"Crowd {n}") for n in range(8)]
     busy = setup.sprint(board_a, "Two runs at once", crowded, active=True)
     with ThreadPoolExecutor() as pool:
@@ -438,7 +456,7 @@ def main():
     check("two runs of a sprint do not overlap", sorted(answers) in ([200, 409], [200, 200]), True)
     check("and all issues went to the same place", len({setup.sprint_of(k) for k in crowded}), 1)
     lead.call("DELETE", f"{later_plan}?revision={lead.call('GET', later_plan)['revision']}")
-    for sprint in (normal_sprint, lost_sprint, gone_sprint, later_sprint, cancelled_sprint, busy):
+    for sprint in (normal_sprint, lost_sprint, gone_sprint, former_sprint, later_sprint, cancelled_sprint, busy):
         setup.close(sprint)
 
     print("Boards and sprints")

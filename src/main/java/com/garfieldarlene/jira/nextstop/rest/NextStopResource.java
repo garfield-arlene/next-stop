@@ -13,15 +13,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
+import javax.servlet.http.HttpServletRequest;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.DELETE;
 import javax.ws.rs.GET;
+import javax.ws.rs.HttpMethod;
 import javax.ws.rs.POST;
 import javax.ws.rs.PUT;
 import javax.ws.rs.Path;
 import javax.ws.rs.PathParam;
 import javax.ws.rs.Produces;
 import javax.ws.rs.QueryParam;
+import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import java.util.Map;
@@ -38,6 +41,9 @@ public class NextStopResource {
     private final TransferService transfers;
     private final PlanService plans;
     private final RunService runs;
+
+    @Context
+    private HttpServletRequest http;
 
     @Inject
     public NextStopResource(TransferService transfers, PlanService plans, RunService runs) {
@@ -120,7 +126,11 @@ public class NextStopResource {
         });
     }
 
-    private static Response respond(Function<ApplicationUser, Object> action) {
+    private Response respond(Function<ApplicationUser, Object> action) {
+        // Jira's REST framework hands an OPTIONS request to the method it asks about. It must not change anything.
+        if (HttpMethod.OPTIONS.equals(http.getMethod())) {
+            return Response.status(Response.Status.METHOD_NOT_ALLOWED).build();
+        }
         ApplicationUser user = ComponentAccessor.getJiraAuthenticationContext().getLoggedInUser();
         if (user == null) {
             return error(Response.Status.UNAUTHORIZED, "Log in to use Next Stop.");

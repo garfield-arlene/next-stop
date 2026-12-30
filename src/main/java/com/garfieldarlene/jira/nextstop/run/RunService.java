@@ -102,7 +102,7 @@ public class RunService {
         try {
             Optional<ApplicationUser> user = users.active(plan.userKey());
             String refusal = user.isEmpty()
-                ? "The plan runs on behalf of " + users.name(plan.userKey()) + ", whose account is disabled or deleted."
+                ? "The plan runs on behalf of " + users.name(plan.userKey()) + ", who can no longer use Jira Software."
                 : refusal(user.get(), plan);
             // From here on the plan is used up. An error before this point leaves it for the next attempt,
             // for example while Jira Software is still starting.

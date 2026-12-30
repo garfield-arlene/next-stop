@@ -241,6 +241,7 @@ public class TransferServiceTest {
         assertRefused(Reason.INVALID, plan(null, new Move(null, List.of("A-1"))));
         assertRefused(Reason.INVALID, plan(null, move(NEXT)));
         assertRefused(Reason.INVALID, plan(null, move(NEXT, "A-1"), move(BACKLOG, "A-1")));
+        assertRefused(Reason.INVALID, plan(null, move(NEXT, "A".repeat(256))));
     }
 
     @Test
