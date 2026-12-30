@@ -10,6 +10,11 @@
         <param name="atlassian-data-center-compatible">true</param>
     </plugin-info>
 
+    <ao key="next-stop-tables">
+        <description>Saved plans.</description>
+        <entity>com.garfieldarlene.jira.nextstop.plan.PlanRow</entity>
+    </ao>
+
     <rest key="next-stop-rest" path="/next-stop" version="1.0">
         <description>Lists boards and sprints, and previews and runs transfers.</description>
         <package>com.garfieldarlene.jira.nextstop.rest</package>

@@ -1,12 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:osgi="http://www.eclipse.org/gemini/blueprint/schema/blueprint"
        xsi:schemaLocation="http://www.springframework.org/schema/beans
-           http://www.springframework.org/schema/beans/spring-beans.xsd">
+           http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.eclipse.org/gemini/blueprint/schema/blueprint
+           http://www.eclipse.org/gemini/blueprint/schema/blueprint/gemini-blueprint.xsd">
+
+    <osgi:reference id="activeObjects" interface="com.atlassian.activeobjects.external.ActiveObjects"/>
 
     <bean id="jiraSoftware" class="com.garfieldarlene.jira.nextstop.software.InternalJiraSoftware"/>
 
     <bean id="transferService" class="com.garfieldarlene.jira.nextstop.transfer.TransferService">
         <constructor-arg ref="jiraSoftware"/>
+    </bean>
+
+    <bean id="planStore" class="com.garfieldarlene.jira.nextstop.plan.DatabasePlanStore">
+        <constructor-arg ref="activeObjects"/>
+    </bean>
+
+    <bean id="planService" class="com.garfieldarlene.jira.nextstop.plan.PlanService">
+        <constructor-arg ref="transferService"/>
+        <constructor-arg ref="planStore"/>
     </bean>
 </beans>

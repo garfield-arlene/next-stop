@@ -57,9 +57,13 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
             return Promise.all(sources.map(function (source) {
                 var transfer = {
                     sourceBoardId: sourceBoard, sourceSprintId: source.id,
-                    destinationBoardId: destinationBoard, destinationSprintId: destination.id
+                    rest: { kind: 'SPRINT', boardId: destinationBoard, sprintId: destination.id }
                 };
                 return common.request('transfers/preview', transfer).then(function (report) {
+                    var problem = report.targets[0].problem;
+                    if (problem) {
+                        throw new Error(problem);
+                    }
                     return summary(report, transfer);
                 });
             }));
@@ -79,7 +83,7 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
         var staying = report.issues.filter(function (issue) { return issue.outcome !== 'READY'; });
         var ready = report.issues.length - staying.length;
         var nodes = [
-            el('h3', {}, report.source.name + ' → ' + report.destination.name),
+            el('h3', {}, report.source.name + ' → ' + report.targets[0].name),
             el('p', {}, [el('strong', {}, plural(ready)), ' ready to move'])
         ];
         if (staying.length) {
@@ -94,9 +98,8 @@ define('next-stop/gadget', ['next-stop/common', 'wrm/context-path'], function (c
         report.warnings.forEach(function (warning) {
             nodes.push(common.message('warning', warning));
         });
-        var query = Object.keys(transfer).map(function (name) {
-            return (name === 'sourceBoardId' ? 'boardId' : name) + '=' + transfer[name];
-        }).join('&');
+        var query = 'boardId=' + transfer.sourceBoardId + '&sourceSprintId=' + transfer.sourceSprintId
+            + '&destinationBoardId=' + transfer.rest.boardId + '&destinationSprintId=' + transfer.rest.sprintId;
         nodes.push(el('p', {}, el('a', { href: contextPath() + '/plugins/servlet/next-stop?' + query },
             'Choose issues and move them')));
         return el('div', { 'class': 'next-stop-summary' }, nodes);

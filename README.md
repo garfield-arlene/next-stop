@@ -29,8 +29,10 @@ Next Stop moves unfinished work before Jira closes the sprint, so that the issue
 ## Features
 
 - **Preview:** see which issues can move, and why others cannot, before anything changes.
-- **Choose issues:** tick the ones to move, and send the rest to a different sprint. Priority, estimates and sorting help to decide.
-- **Run now:** move the chosen issues at once. Every run repeats all checks and reports the result for each issue.
+- **Several destinations:** send ticked issues to one sprint, others to another, and everything else to a sprint or the backlog, all in one run. Priority,
+  estimates and sorting help to decide.
+- **Saved plans:** prepare a plan, and change it until the sprint ends.
+- **Run now:** carry out the plan at once. Every run repeats all checks and reports the result for each issue.
 - **Dashboard gadget:** see what is ready to move without opening the board.
 - **Across boards:** the destination can be a sprint on another board you administer.
 
@@ -46,11 +48,20 @@ The installed version is shown there, and next to the logo on the Next Stop page
 
 ## Using Next Stop
 
-Open a Scrum board and choose **Board > Next Stop**, or go to `/plugins/servlet/next-stop`. Choose the source and destination sprint and select **Preview**.
-The preview shows each issue's priority and estimate, using the field the source board estimates with, and the total of the ticked issues.
-Select a column heading to sort by it, and again to reverse the order.
-Every issue that can move is ticked. Untick those that should stay, then select **Run now**. A run repeats all checks and reports the issues that were not
-moved, with the reason. To send the remaining issues to a different sprint, choose another destination and preview again.
+Open a Scrum board and choose **Board > Next Stop**, or go to `/plugins/servlet/next-stop`. Choose the sprint to empty and select **Show issues**.
+
+1. Tick issues, choose where they go under **Ticked issues go to**, and select **Send**. Repeat this for other issues and destinations. Sending an issue
+   again changes its destination.
+2. Under **Everything else goes to**, choose what happens to all other incomplete issues, including any that join the sprint before the run.
+3. Check the destinations and the totals below the table, then select **Run now**.
+
+Select **Save plan** to keep the plan for later. Each sprint has one saved plan, shared by the administrators of its board. It opens again whenever someone
+shows the sprint's issues, and can be changed or deleted. If someone else changed it in the meantime, your version is not saved over theirs. A run uses up the
+saved plan, unless nothing could be moved. Saving does not move anything, and saved plans do not run by themselves yet.
+
+A destination is a sprint on any board you administer, the backlog, or **Stay in this sprint** for exceptions. The table shows each issue's priority and
+estimate, using the field the source board estimates with. Select a column heading to sort by it, and again to reverse the order. If a destination cannot be
+used, its issues stay in the sprint and are reported, and the other moves still run.
 
 - Jira administrators count as administrators of every board, as they do in Jira itself.
 - Issues hidden by the source board's filter are included. Issues outside the destination board's filter are not moved.
@@ -74,17 +85,30 @@ The page uses `/rest/next-stop/1.0`, which always acts as the logged-in user:
 | `GET` | `/boards` | Boards the user administers |
 | `GET` | `/boards/{boardId}/sprints` | Active and future sprints of a board |
 | `POST` | `/transfers/preview` | Show what a transfer would do |
-| `POST` | `/transfers/run` | Run the transfer |
+| `POST` | `/transfers/run` | Run the transfer. `?planRevision=` names the saved plan it uses up |
+| `GET` | `/boards/{boardId}/sprints/{sprintId}/plan` | The saved plan; empty (204) if there is none |
+| `PUT` | `/boards/{boardId}/sprints/{sprintId}/plan` | Save `moves` and `rest`, with the `revision` they replace, if any |
+| `DELETE` | `/boards/{boardId}/sprints/{sprintId}/plan?revision=` | Delete the saved plan |
 
-Both `POST` calls take `sourceBoardId`, `sourceSprintId`, `destinationBoardId` and `destinationSprintId` as JSON.
-`run` also accepts `issueKeys`, a list of the issues to move. Without it, every eligible issue is moved.
+Both `POST` calls take a plan. `moves` gives issues their own destination, and `rest` is for all other incomplete issues. Without `rest`, those stay.
+
+```json
+{
+  "sourceBoardId": 1,
+  "sourceSprintId": 10,
+  "moves": [{ "destination": { "kind": "SPRINT", "boardId": 1, "sprintId": 11 }, "issueKeys": ["ABC-1", "ABC-2"] }],
+  "rest": { "kind": "BACKLOG" }
+}
+```
+
+`kind` is `SPRINT`, `BACKLOG` or `STAY`. Version 1 took one destination and `issueKeys` instead.
 
 ## Permissions
 
 Only installing the plugin needs a Jira administrator. To move issues, a user must:
 
-- Be an administrator of the source board, and of the destination board if it is a different one.
-- Have the Manage Sprints permission needed for both sprints.
+- Be an administrator of the source board, and of the board of every destination sprint.
+- Have the Manage Sprints permission needed for all sprints involved.
 - Be able to see, edit and schedule the issues. Others are skipped and reported.
 
 Jira calls this role **Board administrator**, although teams may call it the board owner. Next Stop acts as the logged-in user and never raises their
@@ -96,7 +120,7 @@ For every run, Next Stop:
 
 1. Checks the user, boards, sprints and permissions again.
 2. Determines which issues in the source sprint are incomplete, using the source board's columns as Jira does when it completes a sprint.
-3. Checks each chosen issue against the user's permissions and the destination board's filter.
+3. Checks each issue against the user's permissions and, for a sprint, the destination board's filter.
 4. Moves the eligible issues one by one with Jira Software's own sprint services, and confirms each move.
 5. Reports the result for every issue, and whether the run was completed, partially completed or failed.
 
@@ -157,7 +181,8 @@ This will use Atlassian Scheduler for cluster-wide, one-time jobs and Active Obj
 - [x] Test shared-sprint and cross-board transfers
 - [x] Package and validate against Jira 10.3.26
 - [x] Document installation and usage
-- [ ] Persistent transfer configurations
+- [x] Several destinations in one run, including the backlog
+- [x] Saved plans that can be changed
 - [ ] Execution history and issue-level results
 - [ ] Cluster-safe scheduled execution
 - [ ] Conflict and concurrency protection

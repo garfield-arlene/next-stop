@@ -58,4 +58,7 @@ public interface JiraSoftware {
 
     /** Moves one issue to the sprint. Returns an error message, or empty when Jira accepted it. */
     Optional<String> moveIssue(ApplicationUser user, long issueId, long sprintId);
+
+    /** Takes one issue out of its active or future sprint. Returns an error message, or empty like {@link #moveIssue}. */
+    Optional<String> moveIssueToBacklog(ApplicationUser user, long issueId);
 }

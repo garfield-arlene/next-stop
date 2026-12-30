@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -158,12 +159,22 @@ public class InternalJiraSoftware implements JiraSoftware {
 
     @Override
     public Optional<String> moveIssue(ApplicationUser user, long issueId, long sprintId) {
+        return change(user, issueId, issues -> service(SprintIssueService.class)
+            .moveIssuesToSprint(user, sprint(user, sprintId), issues));
+    }
+
+    @Override
+    public Optional<String> moveIssueToBacklog(ApplicationUser user, long issueId) {
+        return change(user, issueId, issues -> service(SprintIssueService.class).moveIssuesToBacklog(user, issues));
+    }
+
+    private static Optional<String> change(ApplicationUser user, long issueId,
+                                           Function<Collection<Issue>, ServiceResult> action) {
         MutableIssue issue = ComponentAccessor.getIssueManager().getIssueObject(issueId);
         if (issue == null) {
             return Optional.of("The issue no longer exists.");
         }
-        ServiceResult result = service(SprintIssueService.class)
-            .moveIssuesToSprint(user, sprint(user, sprintId), List.of(issue));
+        ServiceResult result = action.apply(List.of(issue));
         return result.isValid() ? Optional.empty() : Optional.of(message(user, result));
     }
 

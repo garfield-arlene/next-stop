@@ -22,9 +22,10 @@ define('next-stop/common', ['wrm/context-path'], function (contextPath) {
         }
     }
 
-    function request(path, body) {
+    /* Sends a GET, or a POST if there is a body, unless the method is given. */
+    function request(path, body, method) {
         return fetch(contextPath() + '/rest/next-stop/1.0/' + path, {
-            method: body ? 'POST' : 'GET',
+            method: method || (body ? 'POST' : 'GET'),
             credentials: 'same-origin',
             headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
             body: body ? JSON.stringify(body) : undefined
@@ -33,7 +34,9 @@ define('next-stop/common', ['wrm/context-path'], function (contextPath) {
                 return {};
             }).then(function (data) {
                 if (!response.ok) {
-                    throw new Error(data.message || 'Jira answered with an error (' + response.status + ').');
+                    var error = new Error(data.message || 'Jira answered with an error (' + response.status + ').');
+                    error.status = response.status;
+                    throw error;
                 }
                 return data;
             });

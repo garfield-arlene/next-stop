@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 MARKER = "next-stop-test"
@@ -55,11 +56,23 @@ class Jira:
         return result
 
     # Next Stop
-    def transfer(self, action, source_board, source, destination_board, destination, issues=None):
+    def plan(self, action, board, sprint, moves=(), rest=None):
+        """moves: pairs of a destination and the issues that go there."""
         return self.send("POST", f"/rest/next-stop/1.0/transfers/{action}", {
-            "sourceBoardId": source_board, "sourceSprintId": source,
-            "destinationBoardId": destination_board, "destinationSprintId": destination,
-            **({} if issues is None else {"issueKeys": issues})})
+            "sourceBoardId": board, "sourceSprintId": sprint, "rest": rest,
+            "moves": [{"destination": d, "issueKeys": keys} for d, keys in moves]})
+
+    def transfer(self, action, source_board, source, destination_board, destination, issues=None):
+        """Sends the given issues, or all, to one sprint."""
+        to = sprint_on(destination_board, destination)
+        return self.plan(action, source_board, source, *([[], to] if issues is None else [[(to, issues)]]))
+
+
+BACKLOG = {"kind": "BACKLOG"}
+
+
+def sprint_on(board, sprint):
+    return {"kind": "SPRINT", "boardId": board, "sprintId": sprint}
 
 
 class Setup:
@@ -272,13 +285,87 @@ def main():
     check("an empty selection is refused", lead.transfer("run", board_a, current, board_a, future_a, [])[0], 400)
     status, report = lead.transfer("run", board_a, current, board_a, future_a, [one])
     check("only the selected issue is reported as moved", (report.get("status"), outcomes(report)),
-          ("COMPLETED", {one: "MOVED", two: "NOT_SELECTED", three: "NOT_SELECTED"}))
+          ("COMPLETED", {one: "MOVED", two: "STAYS", three: "STAYS"}))
     check("only the selected issue moved", [setup.sprint_of(k) for k in (one, two, three)], [future_a, current, current])
     status, report = lead.transfer("run", board_a, current, board_a, later_a, [two, done])
     check("another issue goes to another sprint; one outside the sprint is not moved",
           (report.get("status"), outcomes(report)),
-          ("PARTIALLY_COMPLETED", {two: "MOVED", three: "NOT_SELECTED", done: "SKIPPED"}))
+          ("PARTIALLY_COMPLETED", {two: "MOVED", three: "STAYS", done: "SKIPPED"}))
     check("each issue is in its own sprint", [setup.sprint_of(k) for k in (one, two, three)], [future_a, later_a, current])
+    setup.close(current)
+
+    print("Several destinations in one plan")
+    first, second, extra = (setup.issue("NSA", f"Plan {n}") for n in (1, 2, 3))
+    family = setup.issue("NSA", "Plan with sub-task", "Story")
+    member = setup.issue("NSA", "Plan sub-task", "Sub-task", family)
+    kept = setup.issue("NSA", "Plan stays")
+    current = setup.sprint(board_a, "A current 1c", [first, second, extra, family, kept], active=True)
+    moves = [(sprint_on(board_a, future_a), [first]), (sprint_on(board_a, later_a), [second]), ({"kind": "STAY"}, [kept])]
+    status, report = lead.plan("preview", board_a, current, moves, BACKLOG)
+    check("the preview names each destination",
+          (status, [t.get("name") for t in report["targets"]], {i["key"]: i.get("target") for i in report["issues"]}),
+          (200, ["A next", "A after next", None], {first: 0, second: 1, extra: 2, family: 2, kept: None}))
+    # Work that joins the sprint after the plan was made belongs to "everything else".
+    late = setup.issue("NSA", "Added later")
+    admin.call("POST", f"/rest/agile/1.0/sprint/{current}/issue", {"issues": [late]})
+    status, report = lead.plan("run", board_a, current, moves, BACKLOG)
+    check("the run completes", (status, report.get("status")), (200, "COMPLETED"))
+    check("each issue is where the plan sends it", [setup.sprint_of(k) for k in (first, second, extra, family, late, kept)],
+          [future_a, later_a, None, None, None, current])
+    check("the sub-task followed its parent to the backlog", setup.sprint_of(member), None)
+    unusable = [(sprint_on(board_a, 999999), [kept])]
+    status, report = lead.plan("run", board_a, current, unusable, BACKLOG)
+    check("issues stay when their destination does not exist",
+          (status, outcomes(report), setup.sprint_of(kept)), (200, {kept: "SKIPPED"}, current))
+    admin_only = setup.sprint(board_b, "B not for limited")
+    setup.board_admins(board_b, [setup.user("admin")])
+    status, report = lead.plan("run", board_a, current, [], sprint_on(board_b, admin_only))
+    check("issues stay when the user does not administer the destination board",
+          (status, outcomes(report), setup.sprint_of(kept)), (200, {kept: "SKIPPED"}, current))
+    check("and the sprint's name is not disclosed", "B not for limited" in json.dumps(report), False)
+    setup.board_admins(board_b, [lead_key])
+    for name, wrong in (("two destinations for one issue", [(BACKLOG, [kept]), (sprint_on(board_a, future_a), [kept])]),
+                        ("an unknown kind of destination", [({"kind": "MOON"}, [kept])]),
+                        ("a plan that moves nothing", [])):
+        check(f"{name} is refused", lead.plan("run", board_a, current, wrong)[0], 400)
+    setup.close(current)
+
+    print("Saved plans")
+    mover, waiter = setup.issue("NSA", "Saved 1"), setup.issue("NSA", "Saved 2")
+    current = setup.sprint(board_a, "A current 1d", [mover, waiter], active=True)
+    path = f"/rest/next-stop/1.0/boards/{board_a}/sprints/{current}/plan"
+    plan = {"moves": [{"destination": sprint_on(board_a, future_a), "issueKeys": [mover]}], "rest": BACKLOG}
+    check("a sprint has no plan at first", lead.send("GET", path), (204, None))
+    status, first_save = lead.send("PUT", path, plan)
+    check("a plan can be saved", (status, first_save.get("savedBy")), (200, "nst-lead"))
+    status, seen = admin.send("GET", path)
+    check("another administrator of the board sees it", (status, seen), (200, first_save))
+    for name, user, expected in (("a user who is not board administrator", outsider, 403),
+                                 ("a board administrator who may only rename sprints", limited, 403),
+                                 ("an anonymous user", Jira(url), 401)):
+        check(f"{name} can neither see, change nor delete it",
+              {user.send(*call)[0] for call in (("GET", path), ("PUT", path, plan),
+                                                ("DELETE", f"{path}?revision={seen['revision']}"))}, {expected})
+    check("saving moved nothing", {setup.sprint_of(k) for k in (mover, waiter)}, {current})
+    check("a second plan for the sprint is refused", admin.send("PUT", path, plan)[0], 409)
+    changed = {**plan, "rest": sprint_on(board_a, later_a), "revision": seen["revision"]}
+    with ThreadPoolExecutor() as pool:
+        answers = list(pool.map(lambda user: user.send("PUT", path, changed)[0], [lead, admin] * 4))
+    check("only one of several simultaneous changes is accepted", sorted(answers), [200] + [409] * 7)
+    latest = lead.call("GET", path)
+    check("the change is saved", latest["rest"]["sprintId"], later_a)
+    check("an outdated page cannot delete it", lead.send("DELETE", f"{path}?revision={seen['revision']}")[0], 409)
+    check("a plan with an unusable destination is not saved", lead.send(
+        "PUT", path, {"revision": latest["revision"], "moves": [], "rest": sprint_on(board_a, 999999)})[0], 400)
+    status, report = lead.send("POST", f"/rest/next-stop/1.0/transfers/run?planRevision={latest['revision']}", {
+        "sourceBoardId": board_a, "sourceSprintId": current, "moves": latest["moves"], "rest": latest["rest"]})
+    check("the saved plan can be run", (status, report.get("status"), setup.sprint_of(mover), setup.sprint_of(waiter)),
+          (200, "COMPLETED", future_a, later_a))
+    check("and is used up by that", lead.send("GET", path)[0], 204)
+    with ThreadPoolExecutor() as pool:
+        answers = list(pool.map(lambda user: user.send("PUT", path, plan)[0], [lead, admin] * 4))
+    check("only one of several simultaneous first plans is accepted", sorted(answers), [200] + [409] * 7)
+    check("it can be deleted", lead.send("DELETE", f"{path}?revision={lead.call('GET', path)['revision']}")[0], 204)
     setup.close(current)
 
     print("Boards and sprints")
