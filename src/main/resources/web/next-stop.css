@@ -26,3 +26,9 @@
 #next-stop .next-stop-sprint-3 { background: #ae2a7b; color: #fff; }
 #next-stop .next-stop-sprint-4 { background: #974f0c; color: #fff; }
 #next-stop .next-stop-sprint-5 { background: #206a83; color: #fff; }
+#next-stop .next-stop-schedule { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 16px; }
+#next-stop .next-stop-schedule label { margin: 0; }
+#next-stop .next-stop-end { flex-basis: 100%; margin: 0; }
+#next-stop .next-stop-schedule input { max-width: none; width: 210px; }
+#next-stop .next-stop-upcoming, #next-stop .next-stop-history { margin-top: 32px; }
+#next-stop .next-stop-details li { margin-top: 6px; }

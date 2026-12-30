@@ -11,8 +11,9 @@
     </plugin-info>
 
     <ao key="next-stop-tables">
-        <description>Saved plans.</description>
+        <description>Saved plans and the history of runs.</description>
         <entity>com.garfieldarlene.jira.nextstop.plan.PlanRow</entity>
+        <entity>com.garfieldarlene.jira.nextstop.run.RunRow</entity>
     </ao>
 
     <rest key="next-stop-rest" path="/next-stop" version="1.0">

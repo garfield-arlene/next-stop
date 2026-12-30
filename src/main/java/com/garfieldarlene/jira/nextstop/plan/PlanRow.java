@@ -1,6 +1,7 @@
 package com.garfieldarlene.jira.nextstop.plan;
 
 import net.java.ao.Entity;
+import net.java.ao.schema.Indexed;
 import net.java.ao.schema.NotNull;
 import net.java.ao.schema.StringLength;
 import net.java.ao.schema.Table;
@@ -18,6 +19,21 @@ public interface PlanRow extends Entity {
     long getSprintId();
 
     void setSprintId(long sprintId);
+
+    /** Null, like the name, only for plans that were saved by an early build of 2.0. */
+    Long getBoardId();
+
+    void setBoardId(Long boardId);
+
+    String getSprintName();
+
+    void setSprintName(String name);
+
+    /** Null if the plan is not scheduled. */
+    @Indexed
+    Date getRunAt();
+
+    void setRunAt(Date date);
 
     @NotNull
     String getSavedBy();

@@ -6,8 +6,7 @@
 before Jira closes it.
 
 > [!IMPORTANT]
-> Next Stop is in beta. Previewing and running transfers work on Jira Software 10.3.26. Scheduled transfers and history are [planned](#planned), not available
-> yet. Try it on a test Jira first.
+> Next Stop is in beta. It works on Jira Software 10.3.26, but has not been tested on a cluster with several nodes. Try it on a test Jira first.
 
 ![The Next Stop page: a preview with checkboxes, priority and story points](docs/page.png)
 
@@ -32,6 +31,8 @@ Next Stop moves unfinished work before Jira closes the sprint, so that the issue
 - **Several destinations:** send ticked issues to one sprint, others to another, and everything else to a sprint or the backlog, all in one run. Priority,
   estimates and sorting help to decide.
 - **Saved plans:** prepare a plan, and change it until the sprint ends.
+- **Scheduled transfers:** let a plan run by itself at a time you choose.
+- **History:** see who moved what, when, and why something did not move.
 - **Run now:** carry out the plan at once. Every run repeats all checks and reports the result for each issue.
 - **Dashboard gadget:** see what is ready to move without opening the board.
 - **Across boards:** the destination can be a sprint on another board you administer.
@@ -57,7 +58,7 @@ Open a Scrum board and choose **Board > Next Stop**, or go to `/plugins/servlet/
 
 Select **Save plan** to keep the plan for later. Each sprint has one saved plan, shared by the administrators of its board. It opens again whenever someone
 shows the sprint's issues, and can be changed or deleted. If someone else changed it in the meantime, your version is not saved over theirs. A run uses up the
-saved plan, unless nothing could be moved. Saving does not move anything, and saved plans do not run by themselves yet.
+saved plan, unless nothing could be moved. Saving does not move anything.
 
 A destination is a sprint on any board you administer, the backlog, or **Stay in this sprint** for exceptions. The table shows each issue's priority and
 estimate, using the field the source board estimates with. Select a column heading to sort by it, and again to reverse the order. If a destination cannot be
@@ -68,11 +69,26 @@ used, its issues stay in the sprint and are reported, and the other moves still 
 - Incomplete issues you cannot see are counted, but not identified or moved.
 - Sub-tasks follow their parent and are not listed.
 
+### Scheduling a transfer
+
+The page shows when the sprint ends and how much time is left. Choose a date and time under **Or run it by itself on**, in your browser's time zone,
+and select **Save and schedule**. Choose a time at least 10 minutes before the sprint ends: Jira may close an auto-managed sprint as soon as a minute
+after its end, and a plan cannot run once its sprint is closed.
+
+- The plan runs within about a minute of that time, on one node of a cluster.
+- It runs with the permissions of the person who saved it last, and repeats all checks. If that person's account is disabled or they lost a permission,
+  nothing moves and the history says why.
+- If Jira is not running at that time, the plan runs after Jira starts, provided the sprint is still active.
+- To change or cancel it, open it from **Scheduled transfers** at the bottom of the page. Running the plan yourself also cancels its schedule.
+
+**Latest transfers from this board** shows the last 20 runs with their results. Runs are kept for a year. Issues you cannot see are counted, but not named.
+
 ### Dashboard gadget
 
 Choose **Add gadget** on a dashboard and add **Next Stop**. Select the board to move from, and the board and sprint to move to. **First future sprint** keeps
 working from sprint to sprint, so the gadget needs setting up only once. It shows how many issues are ready to move, which would stay behind and why, and
-links to the Next Stop page. It never moves issues itself. Only administrators of both boards see the summary; other people see a message instead.
+links to the Next Stop page. Once the sprint has a saved plan, the gadget shows when it runs instead. It also shows the last transfer. It never moves issues
+itself. Only administrators of both boards see the summary; other people see a message instead.
 
 ![The dashboard gadget: issues ready to move and issues that would stay behind](docs/gadget.png)
 
@@ -87,8 +103,11 @@ The page uses `/rest/next-stop/1.0`, which always acts as the logged-in user:
 | `POST` | `/transfers/preview` | Show what a transfer would do |
 | `POST` | `/transfers/run` | Run the transfer. `?planRevision=` names the saved plan it uses up |
 | `GET` | `/boards/{boardId}/sprints/{sprintId}/plan` | The saved plan; empty (204) if there is none |
-| `PUT` | `/boards/{boardId}/sprints/{sprintId}/plan` | Save `moves` and `rest`, with the `revision` they replace, if any |
+| `PUT` | `/boards/{boardId}/sprints/{sprintId}/plan` | Save `moves` and `rest`, with `revision` to replace a plan and `runAt` to schedule it |
 | `DELETE` | `/boards/{boardId}/sprints/{sprintId}/plan?revision=` | Delete the saved plan |
+| `GET` | `/plans/scheduled` | Scheduled plans of all boards the user administers |
+| `GET` | `/boards/{boardId}/runs` | The latest 20 runs of a board |
+| `GET` | `/boards/{boardId}/runs/{runId}` | A run with the result of each issue |
 
 Both `POST` calls take a plan. `moves` gives issues their own destination, and `rest` is for all other incomplete issues. Without `rest`, those stay.
 
@@ -101,7 +120,7 @@ Both `POST` calls take a plan. `moves` gives issues their own destination, and `
 }
 ```
 
-`kind` is `SPRINT`, `BACKLOG` or `STAY`. Version 1 took one destination and `issueKeys` instead.
+`kind` is `SPRINT`, `BACKLOG` or `STAY`. `runAt` is a time such as `2027-01-15T16:45:00-08:00`. Version 1 took one destination and `issueKeys` instead.
 
 ## Permissions
 
@@ -124,7 +143,8 @@ For every run, Next Stop:
 4. Moves the eligible issues one by one with Jira Software's own sprint services, and confirms each move.
 5. Reports the result for every issue, and whether the run was completed, partially completed or failed.
 
-It does not change the database or the Sprint field directly.
+A scheduled run goes through the same steps. Only one run at a time can move issues out of a sprint, also in a cluster. Next Stop keeps plans and history in
+its own tables. It does not change other tables or the Sprint field directly.
 
 ### Boards and sprints
 
@@ -132,44 +152,7 @@ Jira issues do not belong to boards; boards are filtered views of issues. The de
 sprint, decides who may move issues there, and shows whether the issues will be visible on it. An issue outside its filter is not moved, so that it does not
 seem to vanish.
 
-## Planned
-
-### Scheduled transfers
-
-A board administrator will be able to configure:
-
-- Source board and active sprint
-- Destination board and sprint
-- Transfer date and time
-- Execution timezone
-- Preview of the issues expected to move
-
-The transfer will execute once at the configured time.
-
-Scheduled transfers will run as the user who created them, use the same checks as Run now, and fail safely with a recorded reason if that user is disabled or
-loses a permission.
-
-### History
-
-Each transfer will produce an audit record containing:
-
-- Source and destination
-- Scheduled and actual execution times
-- User responsible for the transfer
-- Issues moved successfully
-- Issues skipped or rejected
-- Validation and execution errors
-
-### Multiple teams and safety
-
-- Each board has its own transfer configurations, schedules and history, visible only to its administrators.
-- One pending transfer per source sprint, because a sprint can appear on several boards. This prevents conflicting destinations.
-- One execution per schedule across a Data Center cluster, and safe retries.
-- Protection against Run now and a scheduled transfer running at the same time.
-
-This will use Atlassian Scheduler for cluster-wide, one-time jobs and Active Objects for configurations and history.
-
-### Roadmap
+## Roadmap
 
 - [x] Scaffold the Jira Data Center plugin
 - [x] Board-administrator authorization
@@ -183,10 +166,10 @@ This will use Atlassian Scheduler for cluster-wide, one-time jobs and Active Obj
 - [x] Document installation and usage
 - [x] Several destinations in one run, including the backlog
 - [x] Saved plans that can be changed
-- [ ] Execution history and issue-level results
-- [ ] Cluster-safe scheduled execution
-- [ ] Conflict and concurrency protection
-- [ ] Test permission revocation and disabled users
+- [x] Execution history and issue-level results
+- [x] Cluster-safe scheduled execution
+- [x] Conflict and concurrency protection
+- [x] Test permission revocation and disabled users
 - [ ] Test large sprints and multi-node clusters
 
 ## What Next Stop does not do

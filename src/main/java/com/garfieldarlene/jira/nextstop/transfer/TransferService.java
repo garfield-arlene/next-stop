@@ -64,6 +64,18 @@ public class TransferService {
         return source;
     }
 
+    /** The active sprint of a request, if the user may move issues out of it. */
+    public SprintRef requireSource(ApplicationUser user, TransferRequest request) {
+        requireSourceNamed(request);
+        return requireSource(user, request.sourceBoardId(), request.sourceSprintId());
+    }
+
+    private static void requireSourceNamed(TransferRequest request) {
+        if (request == null || request.sourceBoardId() == null || request.sourceSprintId() == null) {
+            throw new TransferException(Reason.INVALID, "Choose a source board and sprint.");
+        }
+    }
+
     /** Shows what {@link #run} would do, without changing anything. */
     public TransferReport preview(ApplicationUser user, TransferRequest request) {
         Plan plan = plan(user, request);
@@ -112,9 +124,7 @@ public class TransferService {
     }
 
     private Plan plan(ApplicationUser user, TransferRequest request) {
-        if (request == null || request.sourceBoardId() == null || request.sourceSprintId() == null) {
-            throw new TransferException(Reason.INVALID, "Choose a source board and sprint.");
-        }
+        requireSourceNamed(request);
         Destination rest = request.rest() == null ? Destination.STAY : valid(request.rest(), request);
         Map<String, Destination> chosen = chosen(request);
 
@@ -226,7 +236,8 @@ public class TransferService {
         return target.kind() == Kind.BACKLOG || onBoard.get(target.boardId()).contains(issue.getId()) ? null : NOT_ON_BOARD;
     }
 
-    private void requireBoardAdmin(ApplicationUser user, long boardId) {
+    /** Refuses users who may not configure the board. */
+    public void requireBoardAdmin(ApplicationUser user, long boardId) {
         BoardRef board = jiraSoftware.board(user, boardId).orElseThrow(() -> new TransferException(
             Reason.NOT_FOUND, "Board " + boardId + " does not exist, does not use sprints, or is not visible to you."));
         if (!jiraSoftware.canAdministerBoard(user, boardId)) {
@@ -239,7 +250,7 @@ public class TransferService {
         SprintRef sprint = jiraSoftware.openSprints(user, boardId).stream()
             .filter(s -> s.id() == sprintId).findFirst()
             .orElseThrow(() -> new TransferException(Reason.INVALID,
-                "Sprint " + sprintId + " is not an active or future sprint on board " + boardId + "."));
+                "The sprint is closed, deleted or no longer on this board (sprint " + sprintId + ", board " + boardId + ")."));
         if (!jiraSoftware.canManageSprint(user, sprintId)) {
             throw new TransferException(Reason.FORBIDDEN,
                 "You do not have permission to manage the sprint \"" + sprint.name() + "\".");

@@ -63,6 +63,12 @@ AJS.toInit(function () {
     root.appendChild(form);
     root.appendChild(destinations);
     root.appendChild(report);
+    // Outside the report like the destinations, because the report is built again after every change.
+    var when = el('input', { type: 'datetime-local', id: 'next-stop-when', 'class': 'text' });
+    var upcoming = el('div', { 'class': 'next-stop-upcoming' });
+    var history = el('div', { 'class': 'next-stop-history' });
+    root.appendChild(upcoming);
+    root.appendChild(history);
 
     // Issues with a destination of their own, by key.
     var plan = {};
@@ -70,6 +76,8 @@ AJS.toInit(function () {
     var saved = null;
     // The plan as it was when it was opened or saved, to recognise unsaved changes. Null while no plan is open.
     var opened = null;
+    // Keeps the time left until the sprint ends up to date.
+    var countdown = null;
     // The source as it was before a change, to go back to when the user wants to keep the plan.
     var previous = {};
     var ticked = [];
@@ -102,7 +110,7 @@ AJS.toInit(function () {
 
     function snapshot() {
         var current = transfer();
-        return JSON.stringify([current.moves, current.rest]);
+        return JSON.stringify([current.moves, current.rest, when.value]);
     }
 
     function unsaved() {
@@ -132,6 +140,7 @@ AJS.toInit(function () {
         plan = {};
         saved = null;
         opened = null;
+        when.value = '';
         clear(report);
         destinations.hidden = true;
         showButton.disabled = !source.sprint.value;
@@ -396,7 +405,9 @@ AJS.toInit(function () {
         var ready = data.issues.filter(function (issue) { return issue.outcome === 'READY'; }).length;
         ticked = [];
         clear(report);
-        destinations.hidden = finished || !data.issues.length;
+        // A saved plan can be changed or deleted even while the sprint has nothing to move.
+        var editable = !finished && (data.issues.length > 0 || !!saved);
+        destinations.hidden = !editable;
         report.appendChild(el('h3', {}, finished ? 'Result: ' + data.source.name : 'Plan for ' + data.source.name));
         if (finished) {
             report.appendChild(message(RESULTS[data.status][0], RESULTS[data.status][1]));
@@ -414,31 +425,127 @@ AJS.toInit(function () {
             var again = el('button', { type: 'button', 'class': 'aui-button' }, 'Plan the remaining issues');
             again.addEventListener('click', function () { form.requestSubmit(); });
             report.appendChild(again);
-        } else if (data.issues.length) {
+        } else if (editable) {
             var run = el('button', { type: 'button', 'class': 'aui-button aui-button-primary next-stop-run' },
                 ready ? 'Run now: move ' + plural(ready) : 'Choose where to send the issues');
             run.disabled = !ready;
             run.addEventListener('click', function () {
                 send('transfers/run' + (saved ? '?planRevision=' + saved.revision : ''), 'Moving issues…');
             });
-            var save = el('button', { type: 'button', 'class': 'aui-button next-stop-save' }, saved ? 'Save changes' : 'Save plan');
-            save.disabled = !data.targets.length || (saved && !unsaved());
+            var save = el('button', { type: 'button', 'class': 'aui-button next-stop-save' });
+            var state = el('p', { 'class': 'next-stop-saved' });
+            var hint = el('div', { 'class': 'next-stop-hint' });
             save.addEventListener('click', savePlan);
-            var buttons = [run, save];
+            report.appendChild(el('div', { 'class': 'next-stop-actions' }, run));
+            report.appendChild(schedule(data.source, updatePlan));
+            var buttons = [save];
             if (saved) {
-                var remove = el('button', { type: 'button', 'class': 'aui-button aui-button-link next-stop-delete' }, 'Delete saved plan');
+                var remove = el('button', { type: 'button', 'class': 'aui-button aui-button-link next-stop-delete' },
+                    saved.runAt ? 'Delete saved plan and its schedule' : 'Delete saved plan');
                 remove.addEventListener('click', deletePlan);
                 buttons.push(remove);
             }
+            report.appendChild(hint);
             report.appendChild(el('div', { 'class': 'next-stop-actions' }, buttons));
-            report.appendChild(el('p', { 'class': 'next-stop-saved' }, savedText()));
+            report.appendChild(state);
+            updatePlan();
+        }
+
+        /* What depends on the time to run or on whether there is something to save. */
+        function updatePlan() {
+            save.textContent = when.value ? 'Save and schedule' : saved ? 'Save changes' : 'Save plan';
+            save.disabled = !data.targets.length || (saved && !unsaved());
+            state.textContent = savedText();
+            clear(hint);
+            var warning = timeWarning(data.source);
+            if (warning) {
+                hint.appendChild(message('warning', warning));
+            }
         }
     }
 
+    /* The time in the form that the date field uses, which is in the browser's time zone. */
+    function local(time) {
+        return new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+
+    function runAt() {
+        return when.value ? new Date(when.value).toISOString() : null;
+    }
+
+    /* A length of time in its two largest units, such as "6 days 3 hours". */
+    function duration(milliseconds) {
+        var minutes = Math.floor(milliseconds / 60000);
+        if (!minutes) {
+            return 'less than a minute';
+        }
+        var parts = [[Math.floor(minutes / 1440), 'day'], [Math.floor(minutes / 60) % 24, 'hour'], [minutes % 60, 'minute']];
+        while (parts.length > 1 && !parts[0][0]) {
+            parts.shift();
+        }
+        return parts.slice(0, 2).filter(function (part, index) { return part[0] || (!index && parts.length === 1); })
+            .map(function (part) { return part[0] + ' ' + part[1] + (part[0] === 1 ? '' : 's'); }).join(' ');
+    }
+
+    /* When the sprint ends and how much time is left. */
+    function endText(sprint) {
+        if (!sprint.endDate) {
+            return sprint.name + ' has no end date.';
+        }
+        var left = new Date(sprint.endDate).getTime() - Date.now();
+        return left >= 0 ? sprint.name + ' ends on ' + common.time(sprint.endDate) + ' (' + duration(left) + ' left).'
+            : sprint.name + ' was due to end on ' + common.time(sprint.endDate) + ' (' + duration(-left) + ' ago).';
+    }
+
+    /* The field for the time to run, with a suggestion if the sprint has an end. */
+    function schedule(sprint, onChange) {
+        function choose(value) {
+            when.value = value;
+            onChange();
+        }
+        function link(text, value) {
+            var button = el('button', { type: 'button', 'class': 'aui-button aui-button-link' }, text);
+            button.addEventListener('click', function () { choose(value); });
+            return button;
+        }
+        when.disabled = false;
+        when.min = local(Date.now());
+        when.oninput = onChange;
+        var suggested = sprint.endDate ? new Date(sprint.endDate).getTime() - 15 * 60000 : 0;
+        var end = el('p', { 'class': 'next-stop-end' }, endText(sprint));
+        // The time left must not be announced again every minute.
+        end.setAttribute('aria-live', 'off');
+        window.clearInterval(countdown);
+        countdown = window.setInterval(function () { end.textContent = endText(sprint); }, 30000);
+        return el('div', { 'class': 'next-stop-schedule' }, [end,
+            el('label', { 'for': when.id }, 'Or run it by itself on'), when,
+            el('span', {}, Intl.DateTimeFormat().resolvedOptions().timeZone)
+        ].concat(suggested > Date.now() ? link('15 minutes before the sprint ends', local(suggested)) : [],
+            link('Clear', '')));
+    }
+
+    /* Jira looks for sprints to close every minute, and Next Stop for plans to run. Leave some room for both. */
+    function timeWarning(sprint) {
+        var time = when.value ? new Date(when.value).getTime() : 0;
+        if (!time || !sprint.endDate) {
+            return null;
+        }
+        var minutes = (new Date(sprint.endDate).getTime() - time) / 60000;
+        return minutes >= 10 ? null
+            : minutes < 0 ? 'This is after the planned end of ' + sprint.name + ' (' + common.time(sprint.endDate)
+                + '). If the sprint is closed by then, the plan will not run.'
+            : 'This is less than 10 minutes before ' + sprint.name + ' ends (' + common.time(sprint.endDate)
+                + '). It may be closed before the plan runs.';
+    }
+
     function savedText() {
-        var text = saved ? 'Saved by ' + saved.savedBy + ' on ' + new Date(saved.savedAt).toLocaleString() + '.'
-            : 'This plan is not saved.';
-        return saved && unsaved() ? text + ' You have unsaved changes.' : text;
+        if (!saved) {
+            return 'This plan is not saved.';
+        }
+        return 'Saved by ' + saved.savedBy + ' on ' + common.time(saved.savedAt) + '. '
+            + (saved.runAt ? 'It runs by itself on ' + common.time(saved.runAt) + ', with the permissions of ' + saved.savedBy
+                + '. Running it now cancels that.' : 'It does not run by itself.')
+            + (unsaved() ? ' You have unsaved changes' + (saved.runAt ? '; until you save them, the saved version runs.' : '.') : '');
     }
 
     function planPath() {
@@ -454,6 +561,7 @@ AJS.toInit(function () {
         }, function (error) {
             return error;
         }).then(function (error) {
+            showActivity();
             preview(error && message('error', error.message + (error.status === 409
                 ? ' Your version is still shown here but is not saved. Select "Show issues" to open the current one.' : '')));
         });
@@ -461,7 +569,7 @@ AJS.toInit(function () {
 
     function savePlan() {
         var current = transfer();
-        store(planPath(), { revision: saved && saved.revision, moves: current.moves, rest: current.rest }, 'PUT', function (result) {
+        store(planPath(), { revision: saved && saved.revision, runAt: runAt(), moves: current.moves, rest: current.rest }, 'PUT', function (result) {
             opened = snapshot();
             return result;
         });
@@ -471,7 +579,8 @@ AJS.toInit(function () {
         if (window.confirm('Delete the saved plan? No issues are moved.')) {
             store(planPath() + '?revision=' + saved.revision, undefined, 'DELETE', function () {
                 // What is on screen stays, as a plan that is not saved.
-                opened = JSON.stringify([[], { kind: STAY }]);
+                opened = JSON.stringify([[], { kind: STAY }, '']);
+                when.value = '';
                 return null;
             });
         }
@@ -498,6 +607,9 @@ AJS.toInit(function () {
                     saved = null;
                     opened = null;
                 }
+                if (data.status !== 'PREVIEW') {
+                    showActivity();
+                }
                 show(data);
                 if (notice) {
                     report.insertBefore(notice, report.firstChild);
@@ -513,9 +625,110 @@ AJS.toInit(function () {
         send('transfers/preview', 'Checking issues…', notice);
     }
 
+    /* A table, or nothing if there are no rows. */
+    function section(node, title, headings, rows) {
+        clear(node);
+        if (rows.length) {
+            node.appendChild(el('h3', {}, title));
+            node.appendChild(el('table', { 'class': 'aui' }, [
+                el('thead', {}, el('tr', {}, headings.map(function (heading) { return el('th', { scope: 'col' }, heading); }))),
+                el('tbody', {}, rows)
+            ]));
+        }
+    }
+
+    function row(cells) {
+        return el('tr', {}, cells.map(function (cell) { return el('td', {}, cell); }));
+    }
+
+    /* The scheduled plans of all boards, and the latest runs of the chosen one. */
+    function showActivity() {
+        request('plans/scheduled').then(function (plans) {
+            section(upcoming, 'Scheduled transfers', ['When', 'Sprint', 'Board', 'Runs as', ''], plans.map(function (item) {
+                var board = [].filter.call(source.board.options, function (option) { return option.value === String(item.boardId); })[0];
+                var button = el('button', { type: 'button', 'class': 'aui-button aui-button-link' }, 'Open');
+                button.addEventListener('click', function () {
+                    if (mayLeave()) {
+                        source.board.value = String(item.boardId);
+                        chosen.board.value = '';
+                        openSprint(String(item.sprintId));
+                    }
+                });
+                return row([common.time(item.runAt), item.sprintName, board ? board.text : '', item.savedBy, button]);
+            }));
+        }).catch(function () { clear(upcoming); });
+
+        var boardId = source.board.value;
+        if (!boardId) {
+            clear(history);
+            return;
+        }
+        request('boards/' + boardId + '/runs').then(function (runs) {
+            if (source.board.value !== boardId) {
+                return;
+            }
+            section(history, 'Latest transfers from this board', ['When', 'Sprint', 'Started by', 'Result', ''], runs.map(function (run) {
+                var button = el('button', { type: 'button', 'class': 'aui-button aui-button-link', 'aria-expanded': 'false' }, 'Details');
+                var line = row([common.time(run.startedAt), run.sprintName, run.user + (run.scheduledFor ? ' (scheduled)' : ''),
+                    common.runResult(run), button]);
+                button.addEventListener('click', function () { toggleDetails(button, line, boardId, run); });
+                return line;
+            }));
+        }).catch(function () { clear(history); });
+    }
+
+    function toggleDetails(button, line, boardId, run) {
+        if (button.getAttribute('aria-expanded') === 'true') {
+            button.setAttribute('aria-expanded', 'false');
+            line.parentNode.removeChild(line.nextSibling);
+            return;
+        }
+        var cell = el('td', { colspan: '5' }, 'Loading…');
+        button.setAttribute('aria-expanded', 'true');
+        line.parentNode.insertBefore(el('tr', { 'class': 'next-stop-details' }, cell), line.nextSibling);
+        request('boards/' + boardId + '/runs/' + run.id).then(function (full) {
+            var notes = [];
+            if (full.status === 'INTERRUPTED') {
+                notes.push(message('warning', 'Jira stopped during this transfer. Some issues may have moved; the others are still in the sprint.'));
+            }
+            if (full.message) {
+                notes.push(message('warning', full.message));
+            }
+            if (full.scheduledFor) {
+                notes.push(el('p', {}, 'Scheduled for ' + common.time(full.scheduledFor) + '.'));
+            }
+            if (full.hiddenIssues) {
+                notes.push(el('p', {}, plural(full.hiddenIssues) + ' not shown, because you or the user who ran this cannot see '
+                    + (full.hiddenIssues === 1 ? 'it.' : 'them.')));
+            }
+            var data = { status: full.status, source: { name: full.sprintName }, targets: full.targets };
+            var issues = full.issues.map(function (issue) {
+                return el('li', {}, [common.issueLink(issue.key), ' ' + issue.summary + ' ',
+                    lozenge(style(issue, data), label(issue, data)), issue.message ? ' ' + issue.message : '']);
+            });
+            clear(cell);
+            notes.concat(issues.length ? el('ul', {}, issues) : notes.length ? [] : el('p', {}, 'There were no issues to move.'))
+                .forEach(function (node) { cell.appendChild(node); });
+        }).catch(function (error) {
+            clear(cell);
+            cell.appendChild(message('error', error.message));
+        });
+    }
+
+    /* Opens a sprint of the chosen source board. */
+    function openSprint(sprintId) {
+        showActivity();
+        return loadSprints(source, sprintId).then(function () {
+            if (source.sprint.value) {
+                open();
+            }
+        });
+    }
+
     /* Shows the issues with the sprint's saved plan, or with a new one. */
     function open() {
         plan = {};
+        when.value = '';
         saved = null;
         opened = null;
         generation += 1;
@@ -539,6 +752,7 @@ AJS.toInit(function () {
                     move.issueKeys.forEach(function (key) { plan[key] = compact(move.destination); });
                 });
                 keep = saved.rest.kind === 'SPRINT';
+                when.value = saved.runAt ? local(new Date(saved.runAt).getTime()) : '';
                 wanted = keep ? String(saved.rest.sprintId) : saved.rest.kind;
                 select(rest.board, keep ? String(saved.rest.boardId) : source.board.value, 'Unavailable board');
             } else if (!suggested) {
@@ -590,6 +804,7 @@ AJS.toInit(function () {
         chosen.board.value = '';
         rest.board.value = '';
         loadSprints(source);
+        showActivity();
     }));
     source.sprint.addEventListener('change', leaving(sourceChanged));
     chosen.board.addEventListener('change', function () { loadSprints(chosen); });
@@ -616,11 +831,9 @@ AJS.toInit(function () {
                 rest.board.value = wanted.get('destinationBoardId');
                 firstRest = wanted.get('destinationSprintId');
             }
-            loadSprints(source, wanted.get('sourceSprintId')).then(function () {
-                if (source.sprint.value) {
-                    form.requestSubmit();
-                }
-            });
+            openSprint(wanted.get('sourceSprintId'));
+        } else {
+            showActivity();
         }
     }).catch(showError);
 });

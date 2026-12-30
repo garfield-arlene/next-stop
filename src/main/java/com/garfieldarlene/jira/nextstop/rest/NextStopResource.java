@@ -4,6 +4,7 @@ import com.atlassian.jira.component.ComponentAccessor;
 import com.atlassian.jira.user.ApplicationUser;
 import com.garfieldarlene.jira.nextstop.plan.PlanContent;
 import com.garfieldarlene.jira.nextstop.plan.PlanService;
+import com.garfieldarlene.jira.nextstop.run.RunService;
 import com.garfieldarlene.jira.nextstop.software.JiraSoftwareException;
 import com.garfieldarlene.jira.nextstop.transfer.TransferException;
 import com.garfieldarlene.jira.nextstop.transfer.TransferRequest;
@@ -36,11 +37,13 @@ public class NextStopResource {
 
     private final TransferService transfers;
     private final PlanService plans;
+    private final RunService runs;
 
     @Inject
-    public NextStopResource(TransferService transfers, PlanService plans) {
+    public NextStopResource(TransferService transfers, PlanService plans, RunService runs) {
         this.transfers = transfers;
         this.plans = plans;
+        this.runs = runs;
     }
 
     /** Boards the user can move issues from and to. */
@@ -68,7 +71,28 @@ public class NextStopResource {
     @POST
     @Path("transfers/run")
     public Response run(@QueryParam("planRevision") Long planRevision, TransferRequest request) {
-        return respond(user -> plans.run(user, request, planRevision));
+        return respond(user -> runs.runNow(user, request, planRevision));
+    }
+
+    /** The scheduled plans of all boards the user administers. */
+    @GET
+    @Path("plans/scheduled")
+    public Response scheduledPlans() {
+        return respond(plans::scheduled);
+    }
+
+    /** The latest runs of a board. */
+    @GET
+    @Path("boards/{boardId}/runs")
+    public Response runs(@PathParam("boardId") long boardId) {
+        return respond(user -> runs.latest(user, boardId));
+    }
+
+    /** A run with its issues. */
+    @GET
+    @Path("boards/{boardId}/runs/{runId}")
+    public Response run(@PathParam("boardId") long boardId, @PathParam("runId") long runId) {
+        return respond(user -> runs.find(user, boardId, runId));
     }
 
     /** The saved plan of a sprint. Without one, the answer is empty. */

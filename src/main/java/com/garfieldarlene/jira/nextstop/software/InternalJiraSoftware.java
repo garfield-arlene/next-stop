@@ -24,6 +24,7 @@ import com.atlassian.jira.issue.MutableIssue;
 import com.atlassian.jira.issue.fields.CustomField;
 import com.atlassian.jira.jql.builder.JqlClauseBuilder;
 import com.atlassian.jira.jql.builder.JqlQueryBuilder;
+import com.atlassian.jira.permission.ProjectPermissions;
 import com.atlassian.jira.user.ApplicationUser;
 import com.atlassian.jira.util.I18nHelper;
 import com.atlassian.query.Query;
@@ -139,6 +140,14 @@ public class InternalJiraSoftware implements JiraSoftware {
         }
         // The only field besides custom fields that a board can estimate with is the original time estimate.
         return new Estimates(field == null ? "Original estimate (hours)" : field.getName(), values);
+    }
+
+    @Override
+    public Optional<String> summary(ApplicationUser user, String issueKey) {
+        return Optional.ofNullable(ComponentAccessor.getIssueManager().getIssueObject(issueKey))
+            .filter(issue -> ComponentAccessor.getPermissionManager()
+                .hasPermission(ProjectPermissions.BROWSE_PROJECTS, issue, user))
+            .map(Issue::getSummary);
     }
 
     @Override

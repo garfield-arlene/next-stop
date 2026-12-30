@@ -50,6 +50,9 @@ public interface JiraSoftware {
     /** The issues' estimates, read from the field that the board is configured to use. */
     Estimates estimates(ApplicationUser user, long boardId, Collection<Issue> issues);
 
+    /** The issue's summary, if it exists and the user can see it. */
+    Optional<String> summary(ApplicationUser user, String issueKey);
+
     /** Whether the user may edit the issue and change its sprint. */
     boolean canMoveIssue(ApplicationUser user, Issue issue);
 

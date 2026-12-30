@@ -76,8 +76,22 @@ define('next-stop/common', ['wrm/context-path'], function (contextPath) {
         return el('a', { href: contextPath() + '/browse/' + encodeURIComponent(key) }, key);
     }
 
+    /* A time from the server in the browser's language and time zone. */
+    function time(iso) {
+        return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    }
+
+    /* How a run went, in a few words. */
+    function runResult(run) {
+        var counts = run.moved + ' moved' + (run.notMoved ? ', ' + run.notMoved + ' not moved' : '');
+        return {
+            RUNNING: 'Running now', NOTHING_TO_MOVE: 'Nothing to move', NOT_RUN: 'Did not run', INTERRUPTED: 'Interrupted',
+            FAILED: run.message ? 'Failed' : 'Failed: ' + counts
+        }[run.status] || counts.charAt(0).toUpperCase() + counts.slice(1);
+    }
+
     return {
-        el: el, clear: clear, request: request, message: message, fill: fill,
+        time: time, runResult: runResult, el: el, clear: clear, request: request, message: message, fill: fill,
         sprintLabel: sprintLabel, header: header, issueLink: issueLink
     };
 });

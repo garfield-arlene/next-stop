@@ -368,6 +368,79 @@ def main():
     check("it can be deleted", lead.send("DELETE", f"{path}?revision={lead.call('GET', path)['revision']}")[0], 204)
     setup.close(current)
 
+    print("Scheduled plans and history")
+    helper_key, leaver_key = setup.user("nst-helper"), setup.user("nst-leaver")
+    helper, leaver = Jira(url, "nst-helper", PASSWORD), Jira(url, "nst-leaver", PASSWORD)
+    admin.call("PUT", "/rest/api/2/user?username=nst-leaver", {"active": True})
+    setup.project_admin("NSA", "nst-helper")
+    setup.project_admin("NSA", "nst-leaver")
+
+    def scheduled(title, user, user_key, seconds, destination=None):
+        """An issue in an active sprint, with a plan that runs soon. A board can only have one active sprint, so
+        each gets its own. Returns the issue, the sprint, the board and the path of the plan."""
+        issue = setup.issue("NSA", title)
+        board = setup.board(f"NST {title}", f"key = {issue} ORDER BY Rank ASC")
+        setup.board_admins(board, [lead_key, user_key])
+        sprint = setup.sprint(board, title, [issue], active=True)
+        place = f"/rest/next-stop/1.0/boards/{board}/sprints/{sprint}/plan"
+        user.call("PUT", place, {"runAt": (datetime.now().astimezone() + timedelta(seconds=seconds)).isoformat(),
+                                 "rest": destination or BACKLOG})
+        return issue, sprint, board, place
+
+    normal, normal_sprint, normal_board, normal_plan = scheduled("Due", lead, lead_key, 20, sprint_on(board_a, future_a))
+    lost, lost_sprint, lost_board, _ = scheduled("Lost permission", helper, helper_key, 20)
+    gone, gone_sprint, gone_board, _ = scheduled("Disabled user", leaver, leaver_key, 20)
+    closed, closed_sprint, closed_board, _ = scheduled("Closed early", lead, lead_key, 20)
+    later, later_sprint, later_board, later_plan = scheduled("Not due yet", lead, lead_key, 3600)
+    cancelled, cancelled_sprint, cancelled_board, cancelled_plan = scheduled("Cancelled", lead, lead_key, 20)
+    listed = {p["sprintId"] for p in lead.call("GET", "/rest/next-stop/1.0/plans/scheduled")}
+    check("scheduled plans are listed for board administrators", {normal_sprint, later_sprint} <= listed, True)
+    check("but not for others", outsider.call("GET", "/rest/next-stop/1.0/plans/scheduled"), [])
+    check("a time in the past is refused", lead.send("PUT", later_plan, {
+        "revision": lead.call("GET", later_plan)["revision"], "runAt": "2020-01-01T00:00:00Z", "rest": BACKLOG})[0], 400)
+    lead.call("DELETE", f"{cancelled_plan}?revision={lead.call('GET', cancelled_plan)['revision']}")
+    setup.board_admins(lost_board, [lead_key])
+    admin.call("PUT", "/rest/api/2/user?username=nst-leaver", {"active": False})
+    setup.close(closed_sprint)
+    expected = {normal_board: "COMPLETED", lost_board: "NOT_RUN", gone_board: "NOT_RUN", closed_board: "NOT_RUN"}
+
+    def latest(board):
+        return next(iter(lead.call("GET", f"/rest/next-stop/1.0/boards/{board}/runs")), {})
+
+    print("  waiting for the next check for due plans, at most a minute ...")
+    for _ in range(45):
+        time.sleep(2)
+        runs = {board: latest(board) for board in expected}
+        if not {r.get("status") for r in runs.values()} & {None, "RUNNING"}:
+            break
+    check("due plans ran, or say why not", {b: r.get("status") for b, r in runs.items()}, expected)
+    check("the issue moved by itself", setup.sprint_of(normal), future_a)
+    changes = admin.call("GET", f"/rest/api/2/issue/{normal}?expand=changelog")["changelog"]["histories"]
+    check("under the name of the user who saved the plan", changes[-1]["author"]["name"], "nst-lead")
+    check("nothing moved for users who lost their permission or account",
+          [setup.sprint_of(lost), setup.sprint_of(gone)], [lost_sprint, gone_sprint])
+    print(f"  reasons: {[runs[b]['message'] for b in (lost_board, gone_board, closed_board)]}")
+    check("a plan runs only once", lead.send("GET", normal_plan)[0], 204)
+    check("plans that are not due or were cancelled did not run",
+          [setup.sprint_of(later), setup.sprint_of(cancelled), latest(later_board), latest(cancelled_board)],
+          [later_sprint, cancelled_sprint, {}, {}])
+    history = f"/rest/next-stop/1.0/boards/{normal_board}/runs"
+    details = lead.call("GET", f"{history}/{runs[normal_board]['id']}")
+    check("the history lists each issue", [(i["key"], i["summary"], i["outcome"]) for i in details["issues"]],
+          [(normal, "Due", "MOVED")])
+    check("the history is refused for others",
+          {outsider.send("GET", p)[0] for p in (history, f"{history}/{details['id']}")}, {403})
+    crowded = [setup.issue("NSA", f"Crowd {n}") for n in range(8)]
+    busy = setup.sprint(board_a, "Two runs at once", crowded, active=True)
+    with ThreadPoolExecutor() as pool:
+        answers = list(pool.map(lambda place: lead.plan("run", board_a, busy, [], place)[0],
+                                [BACKLOG, sprint_on(board_a, future_a)]))
+    check("two runs of a sprint do not overlap", sorted(answers) in ([200, 409], [200, 200]), True)
+    check("and all issues went to the same place", len({setup.sprint_of(k) for k in crowded}), 1)
+    lead.call("DELETE", f"{later_plan}?revision={lead.call('GET', later_plan)['revision']}")
+    for sprint in (normal_sprint, lost_sprint, gone_sprint, later_sprint, cancelled_sprint, busy):
+        setup.close(sprint)
+
     print("Boards and sprints")
     names = lambda user: {b["id"] for b in user.call("GET", "/rest/next-stop/1.0/boards")}
     check("a lead sees the boards they administer", {board_a, board_b} <= names(lead), True)
