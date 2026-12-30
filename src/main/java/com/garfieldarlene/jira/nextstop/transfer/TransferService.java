@@ -35,6 +35,8 @@ public class TransferService {
     static final String NOT_FOUND = "This is not an incomplete issue of the source sprint, or you cannot see it.";
     static final String NOT_CONFIRMED = "Jira accepted the move, but the issue did not arrive.";
 
+    private static final int MAX_KEY_LENGTH = 255;
+
     private static final Logger LOG = LoggerFactory.getLogger(TransferService.class);
 
     private final JiraSoftware jiraSoftware;
@@ -175,6 +177,9 @@ public class TransferService {
             }
             Destination destination = valid(move.destination(), request);
             for (String key : move.issueKeys()) {
+                if (key.length() > MAX_KEY_LENGTH) {
+                    throw new TransferException(Reason.INVALID, "This is not an issue key: " + key.substring(0, 20) + "...");
+                }
                 Destination previous = chosen.put(key, destination);
                 if (previous != null && !previous.equals(destination)) {
                     throw new TransferException(Reason.INVALID, key + " has more than one destination.");

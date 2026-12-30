@@ -1,5 +1,7 @@
 package com.garfieldarlene.jira.nextstop.software;
 
+import com.atlassian.application.api.ApplicationKey;
+import com.atlassian.jira.application.ApplicationAuthorizationService;
 import com.atlassian.jira.component.ComponentAccessor;
 import com.atlassian.jira.security.JiraAuthenticationContext;
 import com.atlassian.jira.user.ApplicationUser;
@@ -10,9 +12,14 @@ import java.util.function.Supplier;
 /** {@link JiraUsers} on top of Jira's API. */
 public class InternalJiraUsers implements JiraUsers {
 
+    private static final ApplicationKey JIRA_SOFTWARE = ApplicationKey.valueOf("jira-software");
+
     @Override
     public Optional<ApplicationUser> active(String key) {
-        return Optional.ofNullable(ComponentAccessor.getUserManager().getUserByKey(key)).filter(ApplicationUser::isActive);
+        // Boards and projects may still accept someone who lost access to Jira, because such users normally cannot log in.
+        return Optional.ofNullable(ComponentAccessor.getUserManager().getUserByKey(key)).filter(ApplicationUser::isActive)
+            .filter(user -> ComponentAccessor.getComponent(ApplicationAuthorizationService.class)
+                .canUseApplication(user, JIRA_SOFTWARE));
     }
 
     @Override

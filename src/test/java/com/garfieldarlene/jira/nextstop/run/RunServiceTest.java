@@ -133,11 +133,11 @@ public class RunServiceTest {
     }
 
     @Test
-    public void recordsWhyADisabledUsersPlanDidNotRun() {
+    public void recordsWhyThePlanOfAUserWithoutAccessDidNotRun() {
         when(users.active("me")).thenReturn(Optional.empty());
         service.runDue(NOW);
         verify(transfers, never()).run(any(), any());
-        verify(runs).finish(eq(RUN), eq(RunStatus.NOT_RUN), contains("disabled"), isNull());
+        verify(runs).finish(eq(RUN), eq(RunStatus.NOT_RUN), contains("can no longer use Jira Software"), isNull());
     }
 
     @Test
