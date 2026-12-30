@@ -6,7 +6,8 @@
 before Jira closes it.
 
 > [!IMPORTANT]
-> Next Stop is in beta. It works on Jira Software 10.3.26, but has not been tested on a cluster with several nodes. Try it on a test Jira first.
+> Next Stop is built for Jira Software 10.3.26 and tested on that version with PostgreSQL 16. It has not been tested on a cluster with several nodes or with other
+> databases. Try it on a test Jira first.
 
 ![The Next Stop page: a preview with checkboxes, priority and story points](docs/page.png)
 
@@ -170,7 +171,8 @@ seem to vanish.
 - [x] Cluster-safe scheduled execution
 - [x] Conflict and concurrency protection
 - [x] Test permission revocation and disabled users
-- [ ] Test large sprints and multi-node clusters
+- [x] Test large sprints (300 issues)
+- [ ] Test multi-node clusters
 
 ## What Next Stop does not do
 
@@ -216,5 +218,5 @@ On GitHub, open **Actions > Build and release > Run workflow**, choose the branc
 plugin, creates the tag `v1.0.0` and publishes a release with the JAR. Pushing a tag such as `v1.0.0` does the same. GitHub shows **Run workflow** only once
 the workflow is on the default branch.
 
-Leave the version empty to only build. A version such as `1.1.0-beta.1` is published as a pre-release. Running an existing version again rebuilds it from its
+Leave the version empty to only build. A version such as `1.1.0-rc.1` is published as a pre-release. Running an existing version again rebuilds it from its
 tag and replaces its JAR. Every build, released or not, also keeps its JAR as the `next-stop-plugin` artifact of the run.
