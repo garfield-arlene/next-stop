@@ -24,6 +24,7 @@ import com.atlassian.jira.issue.MutableIssue;
 import com.atlassian.jira.issue.fields.CustomField;
 import com.atlassian.jira.jql.builder.JqlClauseBuilder;
 import com.atlassian.jira.jql.builder.JqlQueryBuilder;
+import com.atlassian.jira.permission.ProjectPermissions;
 import com.atlassian.jira.user.ApplicationUser;
 import com.atlassian.jira.util.I18nHelper;
 import com.atlassian.query.Query;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -141,6 +143,14 @@ public class InternalJiraSoftware implements JiraSoftware {
     }
 
     @Override
+    public Optional<String> summary(ApplicationUser user, String issueKey) {
+        return Optional.ofNullable(ComponentAccessor.getIssueManager().getIssueObject(issueKey))
+            .filter(issue -> ComponentAccessor.getPermissionManager()
+                .hasPermission(ProjectPermissions.BROWSE_PROJECTS, issue, user))
+            .map(Issue::getSummary);
+    }
+
+    @Override
     public boolean canMoveIssue(ApplicationUser user, Issue issue) {
         return ComponentAccessor.getIssueManager().isEditable(issue, user)
             && service(SprintPermissionService.class).canAddRemoveIssuesToSprint(user, List.of(issue)).isValid();
@@ -158,12 +168,22 @@ public class InternalJiraSoftware implements JiraSoftware {
 
     @Override
     public Optional<String> moveIssue(ApplicationUser user, long issueId, long sprintId) {
+        return change(user, issueId, issues -> service(SprintIssueService.class)
+            .moveIssuesToSprint(user, sprint(user, sprintId), issues));
+    }
+
+    @Override
+    public Optional<String> moveIssueToBacklog(ApplicationUser user, long issueId) {
+        return change(user, issueId, issues -> service(SprintIssueService.class).moveIssuesToBacklog(user, issues));
+    }
+
+    private static Optional<String> change(ApplicationUser user, long issueId,
+                                           Function<Collection<Issue>, ServiceResult> action) {
         MutableIssue issue = ComponentAccessor.getIssueManager().getIssueObject(issueId);
         if (issue == null) {
             return Optional.of("The issue no longer exists.");
         }
-        ServiceResult result = service(SprintIssueService.class)
-            .moveIssuesToSprint(user, sprint(user, sprintId), List.of(issue));
+        ServiceResult result = action.apply(List.of(issue));
         return result.isValid() ? Optional.empty() : Optional.of(message(user, result));
     }
 
